@@ -2,7 +2,7 @@
 name: melonbuild
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.1
+  version: 0.3.2
 ---
 
 # MelonBuild: Implement Figma Designs on Demand

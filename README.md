@@ -22,7 +22,7 @@ Real multi-screen Figma canvases converted directly into interactive apps with M
 
 ## Install
 
-Requires Node.js **22.15 or later**.
+Requires Node.js **20.3 or later**.
 
 ```sh
 npm init @melonbuild

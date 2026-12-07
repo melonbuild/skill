@@ -29,7 +29,7 @@ const M=zh?{
   -y, --yes             不询问，直接安装
   --uninstall           从所有位置移除 MelonBuild Skill（加 --project 同时清理当前项目）
   -h, --help            显示帮助`,
-  node:v=>`需要 Node.js 22.15 或更高版本，当前为 ${v}。请先升级 Node.js：https://nodejs.org`,
+  node:v=>`需要 Node.js 20.3 或更高版本，当前为 ${v}。请先升级 Node.js：https://nodejs.org`,
   found:n=>`检测到 ${n} 个 AI 编程工具：`,none:'没有检测到已知的 AI 编程工具，将安装到共享目录 ~/.agents/skills（Codex、Copilot、Gemini CLI、OpenCode 等会读取）。',
   where:'将安装到：',confirm:'继续安装？(Y/n) ',cancelled:'已取消。',
   installed:'已安装',updated:'已更新',skipped:'已跳过',exists:'目录已存在且不是 MelonBuild Skill，未改动',
@@ -58,7 +58,7 @@ const M=zh?{
   -y, --yes             Don't ask for confirmation
   --uninstall           Remove the MelonBuild Skill everywhere (add --project to include this project)
   -h, --help            Show this help`,
-  node:v=>`MelonBuild needs Node.js 22.15 or later (found ${v}). Please upgrade: https://nodejs.org`,
+  node:v=>`MelonBuild needs Node.js 20.3 or later (found ${v}). Please upgrade: https://nodejs.org`,
   found:n=>`Found ${n} AI coding agent${n===1?'':'s'}:`,none:'No known AI coding agent found. Installing into the shared ~/.agents/skills folder (read by Codex, Copilot, Gemini CLI, OpenCode and others).',
   where:'Install locations:',confirm:'Continue? (Y/n) ',cancelled:'Cancelled.',
   installed:'installed',updated:'updated',skipped:'skipped',exists:'folder exists and is not the MelonBuild Skill; left unchanged',
@@ -119,7 +119,7 @@ async function main() {
   console.log(M.title+'\n');
   if(o.help){console.log(M.usage);return;}
   const [major,minor]=process.versions.node.split('.').map(Number);
-  if(major<22||(major===22&&minor<15)){console.error(M.node(process.versions.node));process.exitCode=1;return;}
+  if(major<20||(major===20&&minor<3)){console.error(M.node(process.versions.node));process.exitCode=1;return;}
   const ctx={home:homedir(),env:process.env,platform:process.platform,cwd:process.cwd()};
   if(o.uninstall){const removed=uninstall(ctx,{project:o.project});console.log(M.removed(removed.length));for(const r of removed)console.log('  '+home(r));return;}
   const found=detect(ctx);
