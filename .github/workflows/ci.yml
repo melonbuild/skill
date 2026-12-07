@@ -97,3 +97,44 @@ jobs:
             --source-path "skills/melonbuild-figma-to-code" \
             --changelog "Release v$version" \
             --no-input
+
+  publish-modelscope:
+    name: Publish skill to ModelScope
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Publish skill to ModelScope
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          if [[ -z "$MODELSCOPE_TOKEN" ]]; then
+            echo "::warning::MODELSCOPE_TOKEN secret is not set; skipping ModelScope publish"
+            exit 0
+          fi
+          version="$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected release tag v$version, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+          rm -rf /tmp/modelscope-skill /tmp/modelscope-skill.zip
+          mkdir -p /tmp/modelscope-skill
+          cp -R skills/melonbuild-figma-to-code/* README.md LICENSE /tmp/modelscope-skill/
+          (cd /tmp/modelscope-skill && zip -rq /tmp/modelscope-skill.zip .)
+          upload_resp="$(curl -sSf -X POST "https://modelscope.cn/openapi/v1/files/upload" \
+            -H "Authorization: Bearer $MODELSCOPE_TOKEN" \
+            -F "file=@/tmp/modelscope-skill.zip" \
+            -F "type=skill")"
+          file_id="$(node -e "const r = JSON.parse(process.argv[1]); if (!r.success || !r.data?.id) { console.error(r); process.exit(1); } console.log(r.data.id);" "$upload_resp")"
+          patch_resp="$(curl -sSf -X PATCH "https://modelscope.cn/openapi/v1/skills/undefineda/melonbuild/settings" \
+            -H "Authorization: Bearer $MODELSCOPE_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"skill_file\":\"$file_id\"}")"
+          node -e "const r = JSON.parse(process.argv[1]); if (!r.success) { console.error(r); process.exit(1); }" "$patch_resp"
+          echo "Published v$version to ModelScope (undefineda/melonbuild)"
