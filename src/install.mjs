@@ -1,10 +1,11 @@
 import {cpSync,existsSync,mkdirSync,readdirSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {delimiter,dirname,join,resolve} from 'node:path';
-import {findPlaywright,playwrightCache as cacheOf} from '../skills/melonbuild/scripts/render-check.mjs';
+import {findPlaywright,playwrightCache as cacheOf} from '../skills/melonbuild-figma-to-code/scripts/render-check.mjs';
 import {spawnSync} from 'node:child_process';
 import {AGENTS,SHARED} from './agents.mjs';
 
-export const SKILL_NAME='melonbuild';
+export const SKILL_NAME='melonbuild-figma-to-code';
+const LEGACY_SKILL_NAMES=['melonbuild'];
 /** Files and folders that make up the installed Skill. */
 export const SKILL_FILES=['SKILL.md','references','scripts'];
 
@@ -78,7 +79,7 @@ export function plan(selected,ctx,{project=false}={}) {
 
 /** True when dir holds a MelonBuild Skill (never touch anything else). */
 export function isOurs(dir) {
-  try{return /^name:\s*melonbuild\s*$/m.test(readFileSync(join(dir,'SKILL.md'),'utf8'));}catch{return false;}
+  try{return /^name:\s*(?:melonbuild-figma-to-code|melonbuild)\s*$/m.test(readFileSync(join(dir,'SKILL.md'),'utf8'));}catch{return false;}
 }
 export function installedVersion(dir) {
   try{return /^\s+version:\s*(\S+)\s*$/m.exec(readFileSync(join(dir,'SKILL.md'),'utf8'))?.[1]??null;}catch{return null;}
@@ -101,6 +102,10 @@ export function install(targets,source) {
       }
       mkdirSync(dest,{recursive:true});
       for(const f of SKILL_FILES)cpSync(join(skillSource,f),join(dest,f),{recursive:true});
+      for(const oldName of LEGACY_SKILL_NAMES) {
+        const legacy=join(t.dir,oldName);
+        if(isOurs(legacy))rmSync(legacy,{recursive:true,force:true});
+      }
       return {...t,dest,status};
     }catch(e){return {...t,dest,status:'skipped',reason:e?.code??'error'};}
   });
@@ -112,8 +117,10 @@ export function uninstall(ctx,{project=false}={}) {
   if(project)for(const a of [SHARED,...AGENTS])if(a.project)dirs.add(resolve(ctx.cwd,a.project));
   const removed=[];
   for(const dir of dirs) {
-    const dest=join(dir,SKILL_NAME);
-    if(isOurs(dest)){rmSync(dest,{recursive:true,force:true});removed.push(dest);}
+    for(const name of [SKILL_NAME,...LEGACY_SKILL_NAMES]) {
+      const dest=join(dir,name);
+      if(isOurs(dest)){rmSync(dest,{recursive:true,force:true});removed.push(dest);}
+    }
   }
   return removed;
 }

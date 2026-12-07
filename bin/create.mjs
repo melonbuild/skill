@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createInterface} from 'node:readline/promises';
 import {AGENTS} from '../src/agents.mjs';
-import {detect,ensurePlaywright,install,plan,uninstall} from '../src/install.mjs';
+import {detect,ensurePlaywright,install,plan,SKILL_NAME,uninstall} from '../src/install.mjs';
 
 const source=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const version=JSON.parse(readFileSync(join(source,'package.json'),'utf8')).version;
@@ -138,7 +138,7 @@ async function main() {
     targets=plan(selected,ctx,{project:o.project});
   }
   console.log('\n'+M.where);
-  for(const t of targets)console.log(`  ${home(join(t.dir,'melonbuild'))}${t.agents.length?'  ('+t.agents.join(', ')+')':''}`);
+  for(const t of targets)console.log(`  ${home(join(t.dir,SKILL_NAME))}${t.agents.length?'  ('+t.agents.join(', ')+')':''}`);
   if(!o.yes&&!(await ask('\n'+M.confirm))){console.log(M.cancelled);return;}
 
   const results=install(targets,source);

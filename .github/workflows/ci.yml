@@ -84,7 +84,7 @@ jobs:
             exit 1
           fi
           mkdir -p /tmp/clawhub-skill
-          cp -R skills/melonbuild/* README.md LICENSE /tmp/clawhub-skill/
+          cp -R skills/melonbuild-figma-to-code/* README.md LICENSE /tmp/clawhub-skill/
           npx -y clawhub login --token "$CLAWHUB_TOKEN" --no-input
           npx -y clawhub publish /tmp/clawhub-skill \
             --slug melonbuild \
@@ -94,6 +94,6 @@ jobs:
             --source-repo "$GITHUB_REPOSITORY" \
             --source-commit "$GITHUB_SHA" \
             --source-ref "$GITHUB_REF_NAME" \
-            --source-path "skills/melonbuild" \
+            --source-path "skills/melonbuild-figma-to-code" \
             --changelog "Release v$version" \
             --no-input

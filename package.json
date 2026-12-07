@@ -1,6 +1,6 @@
 {
   "name": "@melonbuild/create",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Install the MelonBuild Skill into every AI coding agent on your computer: npm init @melonbuild",
   "type": "module",
   "bin": {
@@ -9,7 +9,7 @@
   "files": [
     "bin",
     "src",
-    "skills/melonbuild",
+    "skills/melonbuild-figma-to-code",
     "README.md",
     "LICENSE"
   ],

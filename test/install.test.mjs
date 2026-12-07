@@ -67,13 +67,13 @@ test('plans one shared copy plus a copy for each agent that does not read the sh
 test('installs, updates in place, never overwrites a foreign folder, and uninstalls only its own copies',async()=>{
   const s=await sandbox();
   try {
-    const foreign=join(s.home,'.cursor/skills/melonbuild');
+    const foreign=join(s.home,'.cursor/skills/melonbuild-figma-to-code');
     await mkdir(foreign,{recursive:true});await writeFile(join(foreign,'SKILL.md'),'---\nname: something-else\n---\n');
     const targets=plan(['claude-code','cursor'].map(byId),s.ctx);
     let results=install(targets,root);
     assert.deepEqual(results.map(r=>r.status),['installed','installed','skipped']);
     assert.equal(results[2].reason,'exists');
-    const claude=join(s.home,'.claude/skills/melonbuild');
+    const claude=join(s.home,'.claude/skills/melonbuild-figma-to-code');
     assert.ok(isOurs(claude));assert.ok(existsSync(join(claude,'scripts/mb.mjs')));assert.ok(existsSync(join(claude,'references/ast.md')));
     await writeFile(join(claude,'scripts/stale.mjs'),'old');
     results=install(targets,root);
@@ -86,9 +86,9 @@ test('installs, updates in place, never overwrites a foreign folder, and uninsta
 });
 
 test('the installed Skill points agents at @melonbuild/cli and carries its version',async()=>{
-  const skill=await readFile(join(root,'skills','melonbuild','SKILL.md'),'utf8');
+  const skill=await readFile(join(root,'skills','melonbuild-figma-to-code','SKILL.md'),'utf8');
   const pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
-  assert.match(skill,/^name: melonbuild$/m);
+  assert.match(skill,/^name: melonbuild-figma-to-code$/m);
   assert.match(skill,new RegExp('^  version: '+pkg.version.replace(/\./g,'\\.')+'$','m'));
   assert.match(skill,/npx -y @melonbuild\/cli@\^0\.1\.5/);
   assert.doesNotMatch(skill,/melonbuild-cli/);
@@ -105,12 +105,12 @@ test('command line: --list, unknown agent, and a non-interactive install without
     await assert.rejects(run('--agents','nope','-y','--no-login','--no-playwright'),/Unknown agent id: nope/);
     const out=await run('-y','--no-login','--no-playwright');
     assert.match(out.stdout,/Found 1 AI coding agent: Claude Code/);
-    assert.match(out.stdout,/~\/\.claude\/skills\/melonbuild — installed/);
-    assert.match(out.stdout,/~\/\.agents\/skills\/melonbuild — installed/);
-    assert.ok(isOurs(join(s.home,'.claude/skills/melonbuild')));
+    assert.match(out.stdout,/~\/\.claude\/skills\/melonbuild-figma-to-code — installed/);
+    assert.match(out.stdout,/~\/\.agents\/skills\/melonbuild-figma-to-code — installed/);
+    assert.ok(isOurs(join(s.home,'.claude/skills/melonbuild-figma-to-code')));
     const project=await run('--project','--agents','qoder','-y','--no-login','--no-playwright');
-    assert.match(project.stdout,/project[/\\]\.qoder[/\\]skills[/\\]melonbuild — installed/);
-    assert.ok(isOurs(join(s.cwd,'.qoder/skills/melonbuild')));
+    assert.match(project.stdout,/project[/\\]\.qoder[/\\]skills[/\\]melonbuild-figma-to-code — installed/);
+    assert.ok(isOurs(join(s.cwd,'.qoder/skills/melonbuild-figma-to-code')));
   }finally{await s.cleanup();}
 });
 
@@ -131,7 +131,7 @@ test('预装 Playwright 库：已有就跳过，没有就装进缓存目录，�
 });
 
 test('playwright 命令能找到就用它所属的包；不是 npm 包的同名命令跳过',async()=>{
-  const {findPlaywright}=await import('../skills/melonbuild/scripts/render-check.mjs');
+  const {findPlaywright}=await import('../skills/melonbuild-figma-to-code/scripts/render-check.mjs');
   const {symlinkSync}=await import('node:fs');
   const s=await sandbox();
   try {

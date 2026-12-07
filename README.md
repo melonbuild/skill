@@ -31,7 +31,7 @@ npm init @melonbuild
 The installer:
 
 1. Detects the AI coding agents on your computer.
-2. Installs the Skill into the shared `~/.agents/skills/melonbuild` folder, and into each detected agent's own skills folder when it doesn't read the shared one.
+2. Installs the Skill into the shared `~/.agents/skills/melonbuild-figma-to-code` folder, and into each detected agent's own skills folder when it doesn't read the shared one.
 3. Signs you in to MelonBuild with your Figma account.
 
 Run the same command again to update. Options (pass them after `--`, e.g. `npm init @melonbuild -- --project`):
@@ -54,7 +54,7 @@ You can also install straight from GitHub with any Agent Skills installer that r
 
 Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Windsurf, Gemini CLI, Google Antigravity, OpenCode, Cline, Kilo Code, Augment, Amp, Factory Droid, Goose, JetBrains Junie, Zed, Warp, Kiro, Continue, Crush, Trae, DeepSeek, Qoder, Trae CN, Lingma 通义灵码, CodeBuddy, Qwen Code, Kimi Code, Comate 文心快码, ZCode, JoyCode and more.
 
-Any other agent that supports Agent Skills and can run shell commands works too: copy `SKILL.md`, `references/` and `scripts/` into a `melonbuild` folder inside its skills directory.
+Any other agent that supports Agent Skills and can run shell commands works too: copy `SKILL.md`, `references/` and `scripts/` into a `melonbuild-figma-to-code` folder inside its skills directory.
 
 To add an agent to the installer, add one entry to [`src/agents.mjs`](src/agents.mjs). Research notes and sources are in [`docs/agents-research.md`](docs/agents-research.md).
 
@@ -70,9 +70,9 @@ Your agent uses [`@melonbuild/cli`](https://www.npmjs.com/package/@melonbuild/cl
 
 ## Contents
 
-- `skills/melonbuild/SKILL.md` — how the agent works and the rules it must follow
-- `skills/melonbuild/references/` — AST structure and how style fields map to CSS
-- `skills/melonbuild/scripts/mb.mjs` — zero-dependency tool for querying the AST in small slices
+- `skills/melonbuild-figma-to-code/SKILL.md` — how the agent works and the rules it must follow
+- `skills/melonbuild-figma-to-code/references/` — AST structure and how style fields map to CSS
+- `skills/melonbuild-figma-to-code/scripts/mb.mjs` — zero-dependency tool for querying the AST in small slices
 - `bin/create.mjs`, `src/` — the installer
 
 ## 中文
