@@ -16,7 +16,7 @@ const USAGE=`mb.mjs <command> <ast.json> [args]
                                        share one styles block; --expand inlines component refs
   diff     <ast> <idA> <idB>           what changes from A to B (state merging)
   texts    <ast> [id]                  all text content (deduped)
-  check    <ast> --routes <file> [--unit id] [--report <file>]
+  check    <ast> --routes <file> [--unit id,...] [--report <file>]
                                        deterministic only: broken images, page errors, the routes file's flows
                                        (interaction steps) and widths (overflow); screenshots each unit next to
                                        its preview frame for you to compare with the design
@@ -462,7 +462,7 @@ async function check() {
   const report = opt('--report');
   if (!routes || routes.startsWith('--')) throw new Error('provide --routes <单元 → 地址清单>');
   const selected = [];
-  while (rest.includes('--unit')) selected.push(opt('--unit'));
+  while (rest.includes('--unit')) selected.push(...opt('--unit').split(',').map(s => s.trim()).filter(Boolean));
   if (rest.length) throw new Error('unexpected check argument: ' + rest[0]);
   return renderCheck({
     routes, project, selected, report,

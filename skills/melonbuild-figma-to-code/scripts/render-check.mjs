@@ -256,9 +256,15 @@ async function runWidths(browser, config, baseURL, urls) {
 async function pairImage(browser, left, right, out) {
   mkdirSync(dirname(out), {recursive: true});
   const data = f => 'data:image/' + (f.endsWith('.jpg') ? 'jpeg' : f.split('.').at(-1)) + ';base64,' + readFileSync(f).toString('base64');
-  const page = await browser.newPage({viewport: {width: 2 * 375 + 24, height: 50}});
+  const page = await browser.newPage({viewport: {width: 2 * 375 + 24, height: 800}});
   try {
     await page.setContent(`<!doctype html><style>body{margin:0;padding:8px;display:flex;gap:8px;align-items:flex-start;background:#888}img{width:375px;display:block}</style><img src="${data(left)}"><img src="${data(right)}">`, {waitUntil: 'load'});
+    const height = await page.evaluate(async () => {
+      await Promise.all([...document.images].map(img => img.decode().catch(() => {})));
+      return Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    });
+    if (height > 800) await page.setViewportSize({width: 2 * 375 + 24, height: Math.min(height, 16000)});
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     await page.screenshot({path: out, fullPage: true});
     return out;
   } finally { await page.close(); }
