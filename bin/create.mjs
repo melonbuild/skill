@@ -12,7 +12,7 @@ import {detect,ensurePlaywright,install,plan,SKILL_NAME,uninstall} from '../src/
 
 const source=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const version=JSON.parse(readFileSync(join(source,'package.json'),'utf8')).version;
-const CLI_PACKAGE='@melonbuild/cli@^0.1.5';
+const CLI_PACKAGE='@melonbuild/cli@^0.1.9';
 const zh=/^zh/i.test(process.env.LC_ALL||process.env.LC_MESSAGES||process.env.LANG||Intl.DateTimeFormat().resolvedOptions().locale||'');
 const M=zh?{
   title:`MelonBuild Skill ${version}`,
@@ -35,6 +35,7 @@ const M=zh?{
   installed:'已安装',updated:'已更新',skipped:'已跳过',exists:'目录已存在且不是 MelonBuild Skill，未改动',
   unknown:id=>`未知的工具 id：${id}。运行 npm init @melonbuild -- --list 查看全部。`,
   listHead:'支持的工具（✓ 表示本机已检测到）：',
+  cliUpdating:'正在安装/更新全局 MelonBuild CLI…',cliUpdated:v=>`✓ 全局 MelonBuild CLI 已就绪（${v}）`,cliUpdateFailed:'! 未能自动更新全局 CLI（可手动运行：npm i -g @melonbuild/cli@latest，未装全局版本时会自动走 npx）。',
   checking:'正在检查 MelonBuild 登录状态…',signedIn:name=>`已登录：${name}`,loginAsk:'现在用 Figma 账号登录 MelonBuild？(Y/n) ',
   loginLater:'稍后可运行：npx -y @melonbuild/cli login',cliFailed:'无法运行 MelonBuild 命令行工具，请检查网络后重试：npx -y @melonbuild/cli login',
   done:'完成！重启你的 AI 工具，然后发送 Figma 链接，例如：',
@@ -64,6 +65,7 @@ const M=zh?{
   installed:'installed',updated:'updated',skipped:'skipped',exists:'folder exists and is not the MelonBuild Skill; left unchanged',
   unknown:id=>`Unknown agent id: ${id}. Run npm init @melonbuild -- --list to see all.`,
   listHead:'Supported agents (✓ = detected on this computer):',
+  cliUpdating:'Installing/updating global MelonBuild CLI…',cliUpdated:v=>`✓ Global MelonBuild CLI ready (${v})`,cliUpdateFailed:'! Could not auto-update global CLI (run `npm i -g @melonbuild/cli@latest` manually, or npx will be used automatically).',
   checking:'Checking your MelonBuild sign-in…',signedIn:name=>`Signed in as ${name}`,loginAsk:'Sign in to MelonBuild with Figma now? (Y/n) ',
   loginLater:'You can sign in later: npx -y @melonbuild/cli login',cliFailed:'Could not run the MelonBuild command-line tool. Check your network, then run: npx -y @melonbuild/cli login',
   done:'Done! Restart your AI agent, then share a Figma link, for example:',
@@ -94,13 +96,31 @@ async function ask(question) {
 }
 const home=(p)=>p.startsWith(homedir())?'~'+p.slice(homedir().length):p;
 
-/** Runs the MelonBuild CLI: a global `melonbuild` if present, otherwise npx. */
-function cli(args,stdio) {
+/** Checks if global `melonbuild` is installed and >= 0.1.9. */
+function installedCliVersion() {
   const win=process.platform==='win32';
   const local=spawnSync(win?'melonbuild.cmd':'melonbuild',['--version'],{encoding:'utf8',shell:win});
-  const installed=local.stdout?.trim().match(/^(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number);
-  const compatible=installed&&(installed[0]>0||installed[1]>1||installed[1]===1&&installed[2]>=5);
-  const [cmd,base]=local.status===0&&compatible?[win?'melonbuild.cmd':'melonbuild',[]]:[win?'npx.cmd':'npx',['-y',CLI_PACKAGE]];
+  if(local.status!==0)return null;
+  const raw=local.stdout?.trim()??'';
+  const m=raw.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if(!m)return null;
+  const [maj,min,pat]=m.slice(1).map(Number);
+  return {raw,compatible:maj>0||min>1||(min===1&&pat>=9)};
+}
+function ensureCli() {
+  const cur=installedCliVersion();
+  if(cur?.compatible)return;
+  console.log('\n'+M.cliUpdating);
+  const win=process.platform==='win32';
+  const r=spawnSync(win?'npm.cmd':'npm',['install','-g','@melonbuild/cli@latest'],{stdio:'ignore',shell:win,timeout:60_000});
+  const after=r.status===0?installedCliVersion():null;
+  console.log(after?.compatible?M.cliUpdated(after.raw):M.cliUpdateFailed);
+}
+/** Runs the MelonBuild CLI: a global `melonbuild` if present and compatible, otherwise npx. */
+function cli(args,stdio) {
+  const win=process.platform==='win32';
+  const cur=installedCliVersion();
+  const [cmd,base]=cur?.compatible?[win?'melonbuild.cmd':'melonbuild',[]]:[win?'npx.cmd':'npx',['-y',CLI_PACKAGE]];
   return spawnSync(cmd,[...base,...args],{stdio,encoding:'utf8',shell:win});
 }
 async function signIn(yes) {
@@ -149,7 +169,7 @@ async function main() {
     const state=ensurePlaywright(ctx,undefined,()=>console.log('\n'+M.pwInstalling));
     console.log((state==='ready'?'\n':'')+(state==='ready'?M.pwReady:state==='installed'?M.pwInstalled:M.pwFailed));
   }
-  if(o.login)await signIn(o.yes);
+  if(o.login){ensureCli();await signIn(o.yes);}
   console.log('\n'+M.done+'\n\n  '+M.prompt+'\n\n'+M.docs);
 }
 main().catch(e=>{console.error(e?.message??e);process.exitCode=1;});
