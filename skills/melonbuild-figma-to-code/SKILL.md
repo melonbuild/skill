@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.3
+  version: 0.3.4
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -11,11 +11,10 @@ metadata:
 
 **Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions. Base unknown business logic on the existing codebase or the user's instructions; when missing details would block delivery, call out the exact gaps.
 
-MelonBuild gives you two inputs: **design images** (a full-canvas overview plus per-frame previews) so you can see what the design looks like, and an **AST** with exact structure, styles, and exported assets.
-
-Two hard rules:
+Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).
-2. **Use the original image and icon files from the AST** — never substitute icon libraries or characters.
+2. **Drive implementation from the AST first — do not open every frame preview image.** Use `MB outline`, `MB tokens`, `MB show`, and `MB diff` to extract exact layout, styles, copy, and state differences. Open `overview.png` or a specific frame preview only for genuine visual ambiguity or final `MB check` verification.
+3. **Use the original exported image and icon files from the AST by default** — never draw rough substitute SVGs or use emojis. Only map standard UI icons to a UI library's icon set when the project or user explicitly targets that component library.
 
 Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare` requires CLI 0.1.5 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.5 …`. Respond in the user's language.
 
@@ -25,16 +24,25 @@ Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare` requires CLI 0.1.5
 melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 ```
 
-## Prepare Design Data
+## Workflow
 
-```bash
-melonbuild prepare "<Figma URL>"
-melonbuild prepare "<Figma URL>" --frames 1:608,1:3380 --image-dir <project-assets-dir>
-```
+1. **Prepare Design Data**
+   ```bash
+   melonbuild prepare "<Figma URL>"
+   melonbuild prepare "<Figma URL>" --frames 1:608,1:3380 --image-dir <project-assets-dir>  # partial scope: only frames needed for the task (skip unrelated/deprecated frames)
+   melonbuild prepare "<Figma URL>" --all --image-dir <project-assets-dir>                  # full canvas/section scope
+   ```
+   - The first command returns the frame catalog and `overview.png` (single-frame URLs prepare directly).
+   - The second command reuses the local AST to prepare selected frames and download assets. In the output JSON, `ast` is the AST query path, `imageMap` maps node IDs to local asset files, and `frames[].preview` is an optional visual reference for `MB check` pairs or rare ambiguity. Pass `--force-refresh` after design changes.
+   - If login is required, ask the user to run `melonbuild login`. Exit code `3` means a quota or size limit was exceeded — report the reason and subscription link.
 
-- The first command returns the canvas overview and frame catalog. When the URL points to a single frame, it prepares that frame directly. Pass `--all` when the task covers the entire canvas.
-- The second command reuses the local AST and overview to prepare the selected frames and assets. In the output JSON, `frames[].preview` is the frame image, `imageMap` maps node IDs to local asset files, and `ast` is the AST query path. Pass `--force-refresh` after the design changes.
-- If login is required, ask the user to run `melonbuild login` in their terminal. Exit code `3` means a quota or size limit was exceeded — report the reason and subscription link to the user.
+2. **Extract Structure & Tokens Before Coding**
+   - Run `node MB outline <ast>` and `node MB tokens <ast>`, then batch `node MB show <ast> <id-or-component…> [--depth N] [--expand]` on shared shells, cards, forms, and modals, and `node MB diff <ast> <A> <B>` for state variants. Use `sourceAst` for frames outside the prepared subset. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md) for field details.
 
-Use `node MB show <ast> <id-or-component…> [--depth N] [--expand]` to inspect structure and styles, and `node MB diff <ast> <A> <B>` to compare two frames. Use `sourceAst` when querying frames outside the prepared subset. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md) for field details.
+3. **Implement State-Driven Code & Verify Once**
+   - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
+   - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
 
+## 可选的决策模型
+
+已配置 `OPENROUTER_API_KEY` 时，可以在整个生码流程中使用决策模型，包括理解设计、组织组件和状态、选择实现方式和复核交付。由你决定用在哪一步、问哪些问题、如何组织输入，以及是否采用结果。接入方式、已验证的请求规模和公开限制见 [决策模型](references/decision-model.md)。

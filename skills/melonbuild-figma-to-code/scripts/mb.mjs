@@ -33,7 +33,10 @@ path = <id or template>/<childIndex>/... e.g. 12:34/0/2`;
 function workdir(project){
   let abs=resolve(project);try{abs=realpathSync(abs);}catch{}
   const dir=join(cacheRoot(),'projects',basename(abs).replace(/[^\w.-]+/g,'_').slice(0,40)+'-'+createHash('sha1').update(abs).digest('hex').slice(0,8));
-  mkdirSync(dir,{recursive:true});return dir;
+  try{mkdirSync(dir,{recursive:true});return dir;}catch(e){
+    if(['EPERM','EACCES','EROFS'].includes(e?.code)){const fallback=join(abs,'.melonbuild');mkdirSync(fallback,{recursive:true});return fallback;}
+    throw e;
+  }
 }
 const [cmd,file,...rest]=process.argv.slice(2);
 // warmup 不读 AST：生码一开始就在后台跑，准备 check 要用的 Playwright 库和浏览器
@@ -44,11 +47,21 @@ const wantsHelp=[cmd,file,...rest].some(a=>a==='-h'||a==='--help');
 if(!cmd||!file||wantsHelp){console.log(USAGE);process.exit(cmd?0:1);}
 const ast=JSON.parse(readFileSync(file,'utf8'));
 const T=ast.templates||{},G=ast.globalStyles||{};
+const S_COMP=ast.semantics?.annotations||{},S_ICON=ast.semantics?.icons||{};
+const semTag=(n,path)=>{
+  const id=n?.id!==undefined?String(n.id):null;
+  const sid=n?.__semId||null;
+  const t=isRef(n)?n.t:null;
+  const comp=(id&&S_COMP[id])||(sid&&S_COMP[sid])||S_COMP[path]||(t&&S_COMP[t]);
+  const icon=(id&&S_ICON[id])||(sid&&S_ICON[sid])||S_ICON[path]||(t&&S_ICON[t]);
+  return [comp?`[role:${comp}]`:'',icon?`[icon:${icon}]`:''].filter(Boolean).join(' ');
+};
 const opt=(name,def)=>{const i=rest.indexOf(name);if(i<0)return def;const v=rest[i+1];rest.splice(i,2);return v;};
 
 // ---------- basics ----------
 const isRef=n=>n&&typeof n.t==='string';
 const kids=n=>Array.isArray(n?.children)?n.children:[];
+const tagSemIds=()=>{for(const [k,t] of Object.entries(T))(function tag(n,base){if(!n||typeof n!=='object')return;if(n.id===undefined)n.__semId=base;kids(n).forEach((c,i)=>tag(c,base+'/'+i));})(t.body,k);};
 const STYLE_ATTRS=['layout','fills','fontStyle','strokes','effects'];
 const short=(s,n)=>{s=String(s).replace(/\s+/g,' ');return s.length>n?s.slice(0,n-1)+'…':s;};
 // 图片链接只显示短标识：远程签名 URL 取图片 id 前 8 位，本地路径取文件名
@@ -117,7 +130,7 @@ function locate(spec,expanded=false){
 function attrLine(n,env){
   const parts=[];const v=k=>bind(n[k],env);
   for(const k of Object.keys(n)){
-    if(['tag','t','id','name','children','text','args','nodeHints','__template','__path'].includes(k))continue;
+    if(['tag','t','id','name','children','text','args','nodeHints','__template','__path','__semId'].includes(k))continue;
     if(k==='width'&&'height' in n){parts.push(val(v('width'))+'x'+val(v('height')));continue;}
     if(k==='height'&&'width' in n)continue;
     const x=v(k);if(x===null||x===undefined)continue; // param resolved to "absent"
@@ -126,6 +139,7 @@ function attrLine(n,env){
   return parts.join(' ');
 }
 function show(targets,maxDepth,expand){
+  tagSemIds();
   const usedStyles=new Set(),usedTemplates=new Set(),shown=new Set(targets.filter(t=>t.root.__template).map(t=>t.root.__template));
   const note=v=>{if(typeof v==='string'&&v in G)usedStyles.add(v);};
   for(const {spec,root} of targets){
@@ -141,14 +155,16 @@ function show(targets,maxDepth,expand){
         usedTemplates.add(n.t);
         const name=rootHint(n,'name');
         const heading=name&&!AUTO.test(name)?' "'+short(name,40)+'"':'';
-        lines.push(pad+'<'+n.t+(n.id!==undefined?' #'+n.id:'')+heading+(args?' '+args:'')+(kids(n).length?'>':' />')+'  ['+path+']');
+        const sem=semTag(n,path);
+        lines.push(pad+'<'+n.t+(n.id!==undefined?' #'+n.id:'')+heading+(sem?' '+sem:'')+(args?' '+args:'')+(kids(n).length?'>':' />')+'  ['+path+']');
         if(kids(n).length&&d<maxDepth)kids(n).forEach((c,i)=>rec(c,d+1,path+'/'+i,env));
         return;
       }
       for(const k of Object.keys(n))note(bind(n[k],env));
       // TEXT 的图层名多半是内容的旧副本（实例改过文字、图层名还是主组件里的），只会误导；有内容就只给内容
       const named=n.name&&!AUTO.test(n.name)&&!(n.tag==='TEXT'&&String(n.text??'')===n.name);
-      const head=(n.tag||'?')+(n.id!==undefined?' #'+n.id:'')+(named?' "'+short(n.name,40)+'"':'');
+      const sem=semTag(n,path);
+      const head=(n.tag||'?')+(n.id!==undefined?' #'+n.id:'')+(named?' "'+short(n.name,40)+'"':'')+(sem?' '+sem:'');
       const tv=bind(n.text,env);
       // 文案原样完整给出（换行写成 \n）：要逐字写进代码，截断只会写错或逼着再查一次
       const fullText=t=>String(t).replace(/\r?\n|\u2028/g,'\\n');
@@ -473,11 +489,12 @@ function imageDir(){
 // ---------- images ----------
 // 节点 → 图片文件：src 和 fills 里的背景图都算；同一文件列出所有用到它的节点
 async function images(specs,sheet){
+  tagSemIds();
   const roots=specs.length?specs.map(sp=>({spec:sp,node:expandTree(locate(sp,true),T)})):[{spec:'',node:{tag:'ROOT',children:ast.nodes.map(n=>expandTree(n,T))}}];
   const fileOf=v=>{const m=String(v).match(/url\(\s*["']?([^"')]+)["']?\s*\)/);const u=(m?m[1]:String(v)).split(/[?#]/)[0];return /^https?:/.test(u)?'remote:'+shortImage(u):basename(decodeURIComponent(u));};
   const uses=new Map();
   for(const {spec,node} of roots)(function rec(n,path){
-    const add=v=>{if(typeof v!=='string'||!/\.(svg|png|jpe?g|webp|gif)|^https?:|url\(/i.test(v))return;const f=fileOf(v);if(!uses.has(f))uses.set(f,[]);uses.get(f).push(`${spec||'·'} ${path} "${short(n.name||n.tag,24)}" ${typeof n.width==='number'?n.width+'x'+n.height:''}`.trim());};
+    const add=v=>{if(typeof v!=='string'||!/\.(svg|png|jpe?g|webp|gif)|^https?:|url\(/i.test(v))return;const f=fileOf(v);if(!uses.has(f))uses.set(f,[]);const ic=semTag(n,path);uses.get(f).push(`${spec||'·'} ${path} "${short(n.name||n.tag,24)}"${ic?' '+ic:''} ${typeof n.width==='number'?n.width+'x'+n.height:''}`.trim());};
     if(typeof n.src==='string')add(n.src);
     for(const v of [n.fills].flat()){
       const fill=typeof v==='string'&&Object.hasOwn(G,v)?style(v):v;

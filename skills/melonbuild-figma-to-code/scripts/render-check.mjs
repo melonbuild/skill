@@ -284,7 +284,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
   mkdirSync(shots, {recursive: true});
   const browser = await launch(project);
   const pages = [], broken = [], errors = [];
-  let flows = [], widths = [], viewport = null;
+  let flows = [], widths = [], viewport = null, firstTitle = null;
   try {
     for (const id of ids) {
       const entry = typeof config.units[id] === 'string' ? {url: config.units[id]} : config.units[id];
@@ -302,6 +302,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
         const steps = entry.steps ?? (entry.click ?? []).map(click => ({click}));
         for (const step of steps.filter(st => st.stub !== undefined)) await runStep(page, step, baseURL);
         await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
+        if (firstTitle === null) firstTitle = await page.title().catch(() => '');
         for (const step of steps.filter(st => st.stub === undefined)) await runStep(page, step, baseURL);
         await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
         await page.waitForTimeout(300);
@@ -335,7 +336,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
   }
   if (report) writeFileSync(report, JSON.stringify({broken, errors, flows, widths, pages}, null, 2) + '\n');
   const failedFlows = flows.filter(f => f.failed);
-  console.log(`check: ${ids.length} 个单元，裂图 ${broken.length}，脚本报错 ${errors.length}` +
+  console.log(`check: ${ids.length} 个单元（${baseURL.origin}${firstTitle !== null ? ` title=${JSON.stringify(firstTitle)}` : ''}），裂图 ${broken.length}，脚本报错 ${errors.length}` +
     (flows.length ? `，流程 ${flows.length - failedFlows.length}/${flows.length} 通过` : '') +
     ((config.widths ?? []).length && withFlows ? `，窄屏问题 ${widths.length}` : ''));
   for (const b of broken.slice(0, 30)) console.log('  ✗ 裂图 ' + b);
