@@ -311,15 +311,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
           await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
           await page.waitForTimeout(300);
           for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
-          // 整页截图：状态帧常画的是某个滚动位置（比如滚到底的加载提示），只截第一屏会漏看。
-          // 先把视口拉到整页高度再截：固定在底部的导航栏落在页面底部，和设计稿里长帧的画法一致（整页截图会把它画在中间）
-          // 页面内部的滚动容器（列表区域单独滚动）也展开，截图才看得到容器下面的内容
-          await page.evaluate(() => {
-            for (const el of document.querySelectorAll('body *')) {
-              const st = getComputedStyle(el);
-              if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1) { el.style.overflowY = 'visible'; el.style.height = 'auto'; el.style.maxHeight = 'none'; }
-            }
-          });
+          // 按页面真实渲染结果截图（不强行篡改内部 overflow/max-height，避免破坏固定高度聊天窗或滚动弹窗）
           const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
           if (full > size.height) { await page.setViewportSize({width: size.width, height: Math.min(full, 16000)}); await page.waitForTimeout(200); }
           await page.screenshot({path: join(shots, file)});
