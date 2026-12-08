@@ -90,7 +90,7 @@ test('the installed Skill points agents at @melonbuild/cli and carries its versi
   const pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
   assert.match(skill,/^name: melonbuild-figma-to-code$/m);
   assert.match(skill,new RegExp('^  version: '+pkg.version.replace(/\./g,'\\.')+'$','m'));
-  assert.match(skill,/npx -y @melonbuild\/cli@\^0\.1\.5/);
+  assert.match(skill,/npx -y @melonbuild\/cli@\^0\.1\.9/);
   assert.doesNotMatch(skill,/melonbuild-cli/);
 });
 
