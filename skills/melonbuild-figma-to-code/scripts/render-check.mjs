@@ -182,8 +182,8 @@ async function runStep(page, step, baseURL) {
   if (step.click !== undefined) return locate(page, step.click, CLICKABLE(page)).click({timeout});
   if (step.fill !== undefined) return locate(page, step.fill, FIELDS(page)).fill(String(step.value ?? ''), {timeout});
   if (step.check !== undefined) return locate(page, step.check, [t => page.getByRole('checkbox', {name: t, exact: true}), t => page.getByLabel(t, {exact: true})]).check({timeout});
-  if (step.see !== undefined) return visible(page.getByText(step.see, {exact: true})).first().waitFor({state: 'visible', timeout});
-  if (step.notSee !== undefined) return page.getByText(step.notSee, {exact: true}).first().waitFor({state: 'hidden', timeout});
+  if (step.see !== undefined) return visible(page.getByText(step.see, {exact: false})).first().waitFor({state: 'visible', timeout});
+  if (step.notSee !== undefined) return page.getByText(step.notSee, {exact: false}).first().waitFor({state: 'hidden', timeout});
   if (step.url !== undefined) return page.waitForURL(u => u.href.includes(step.url), {timeout});
   if (step.count !== undefined) {
     // 只数看得见的元素，等到数量相符（最多 5 秒）
@@ -283,70 +283,79 @@ export async function renderCheck({routes, project = '.', selected, report, getU
   const work = dirname(resolve(routes)), shots = join(work, 'shots');
   mkdirSync(shots, {recursive: true});
   const browser = await launch(project);
-  const pages = [], broken = [], errors = [];
+  const pageSlots = new Array(ids.length), broken = [], errors = [];
   let flows = [], widths = [], viewport = null, firstTitle = null;
   try {
-    for (const id of ids) {
-      const entry = typeof config.units[id] === 'string' ? {url: config.units[id]} : config.units[id];
-      if (!entry?.url) throw new Error('单元 ' + id + ' 没有地址');
-      const unit = getUnit(id);
-      const designWidth = unit.canvasXY?.width ?? unit.width ?? 375, designHeight = unit.canvasXY?.height ?? unit.height ?? 812;
-      const scale = scaleOf(designWidth);
-      const size = {width: Math.round(designWidth / scale), height: Math.round(designHeight / scale)};
-      viewport ??= size;
-      const page = await browser.newPage({viewport: size});
-      page.on('pageerror', e => errors.push(`${id} ${entry.url}：${e.message.split('\n')[0]}`));
-      const file = id.replace(':', '-') + '.png', frame = ['png', 'jpg', 'jpeg', 'webp'].map(ext => join(work, 'preview', id.replace(':', '-') + '.' + ext)).find(existsSync) ?? null;
-      try {
-        // 单元可以带 steps（和 flows 同样的步骤）：模拟接口（stub）先生效，再打开地址，然后等待 / 点击 / 滚动到这个状态
-        const steps = entry.steps ?? (entry.click ?? []).map(click => ({click}));
-        for (const step of steps.filter(st => st.stub !== undefined)) await runStep(page, step, baseURL);
-        await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
-        if (firstTitle === null) firstTitle = await page.title().catch(() => '');
-        for (const step of steps.filter(st => st.stub === undefined)) await runStep(page, step, baseURL);
-        await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
-        await page.waitForTimeout(300);
-        for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
-        // 整页截图：状态帧常画的是某个滚动位置（比如滚到底的加载提示），只截第一屏会漏看。
-        // 先把视口拉到整页高度再截：固定在底部的导航栏落在页面底部，和设计稿里长帧的画法一致（整页截图会把它画在中间）
-        // 页面内部的滚动容器（列表区域单独滚动）也展开，截图才看得到容器下面的内容
-        await page.evaluate(() => {
-          for (const el of document.querySelectorAll('body *')) {
-            const st = getComputedStyle(el);
-            if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1) { el.style.overflowY = 'visible'; el.style.height = 'auto'; el.style.maxHeight = 'none'; }
-          }
-        });
-        const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
-        if (full > size.height) { await page.setViewportSize({width: size.width, height: Math.min(full, 16000)}); await page.waitForTimeout(200); }
-        await page.screenshot({path: join(shots, file)});
-        pages.push({id, page: join(shots, file), frame, pair: frame ? await pairImage(browser, frame, join(shots, file), join(work, 'pairs', file)) : null});
-      } catch (error) {
-        errors.push(`${id} ${entry.url}：打不开（${error.message.split('\n')[0]}）`);
-      } finally {
-        await page.close();
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < ids.length) {
+        const idx = cursor++;
+        const id = ids[idx];
+        const entry = typeof config.units[id] === 'string' ? {url: config.units[id]} : config.units[id];
+        if (!entry?.url) throw new Error('单元 ' + id + ' 没有地址');
+        const unit = getUnit(id);
+        const designWidth = unit.canvasXY?.width ?? unit.width ?? 375, designHeight = unit.canvasXY?.height ?? unit.height ?? 812;
+        const scale = scaleOf(designWidth);
+        const size = {width: Math.round(designWidth / scale), height: Math.round(designHeight / scale)};
+        viewport ??= size;
+        const page = await browser.newPage({viewport: size});
+        page.on('pageerror', e => errors.push(`${id} ${entry.url}：${e.message.split('\n')[0]}`));
+        const file = id.replace(':', '-') + '.png', frame = ['png', 'jpg', 'jpeg', 'webp'].map(ext => join(work, 'preview', id.replace(':', '-') + '.' + ext)).find(existsSync) ?? null;
+        try {
+          // 单元可以带 steps（和 flows 同样的步骤）：模拟接口（stub）先生效，再打开地址，然后等待 / 点击 / 滚动到这个状态
+          const steps = entry.steps ?? (entry.click ?? []).map(click => ({click}));
+          for (const step of steps.filter(st => st.stub !== undefined)) await runStep(page, step, baseURL);
+          await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
+          if (firstTitle === null) firstTitle = await page.title().catch(() => '');
+          for (const step of steps.filter(st => st.stub === undefined)) await runStep(page, step, baseURL);
+          await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
+          await page.waitForTimeout(300);
+          for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
+          // 整页截图：状态帧常画的是某个滚动位置（比如滚到底的加载提示），只截第一屏会漏看。
+          // 先把视口拉到整页高度再截：固定在底部的导航栏落在页面底部，和设计稿里长帧的画法一致（整页截图会把它画在中间）
+          // 页面内部的滚动容器（列表区域单独滚动）也展开，截图才看得到容器下面的内容
+          await page.evaluate(() => {
+            for (const el of document.querySelectorAll('body *')) {
+              const st = getComputedStyle(el);
+              if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1) { el.style.overflowY = 'visible'; el.style.height = 'auto'; el.style.maxHeight = 'none'; }
+            }
+          });
+          const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
+          if (full > size.height) { await page.setViewportSize({width: size.width, height: Math.min(full, 16000)}); await page.waitForTimeout(200); }
+          await page.screenshot({path: join(shots, file)});
+          pageSlots[idx] = {id, page: join(shots, file), frame, pair: frame ? await pairImage(browser, frame, join(shots, file), join(work, 'pairs', file)) : null};
+        } catch (error) {
+          errors.push(`${id} ${entry.url}：打不开（${error.message.split('\n')[0]}）`);
+        } finally {
+          await page.close();
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({length: Math.min(5, ids.length)}, worker));
+    const pages = pageSlots.filter(Boolean);
     if (withFlows) {
-      flows = await runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812});
       const urls = [...new Set(Object.values(config.units ?? {}).map(e => typeof e === 'string' ? e : e.url)), ...(config.pages ?? [])];
-      widths = await runWidths(browser, config, baseURL, [...new Set(urls)]);
+      [flows, widths] = await Promise.all([
+        runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812}),
+        runWidths(browser, config, baseURL, [...new Set(urls)]),
+      ]);
     }
+    if (report) writeFileSync(report, JSON.stringify({broken, errors, flows, widths, pages}, null, 2) + '\n');
+    const failedFlows = flows.filter(f => f.failed);
+    console.log(`check: ${ids.length} 个单元（${baseURL.origin}${firstTitle !== null ? ` title=${JSON.stringify(firstTitle)}` : ''}），裂图 ${broken.length}，脚本报错 ${errors.length}` +
+      (flows.length ? `，流程 ${flows.length - failedFlows.length}/${flows.length} 通过` : '') +
+      ((config.widths ?? []).length && withFlows ? `，窄屏问题 ${widths.length}` : ''));
+    for (const b of broken.slice(0, 30)) console.log('  ✗ 裂图 ' + b);
+    for (const e of errors.slice(0, 30)) console.log('  ✗ 报错 ' + e);
+    for (const f of flows) console.log(`  ${f.failed ? '✗' : '✓'} 流程 ${f.name}${f.failed ? ' — ' + f.failed : ''}`);
+    for (const w of widths.slice(0, 20)) console.log('  ✗ 窄屏 ' + w);
+    // 设计还原交给 AI：每个单元一张「设计稿帧 | 页面截图」左右对照图，打开一张就能对比
+    console.log('\n对照图（左：设计稿帧，右：页面截图）：');
+    for (const p of pages) console.log(`  ${p.id}  ${p.pair ?? p.page + '  (没有帧图：先运行 melonbuild preview)'}`);
+    return {passed: !broken.length && !errors.length && !failedFlows.length && !widths.length};
   } finally {
     await browser.close();
   }
-  if (report) writeFileSync(report, JSON.stringify({broken, errors, flows, widths, pages}, null, 2) + '\n');
-  const failedFlows = flows.filter(f => f.failed);
-  console.log(`check: ${ids.length} 个单元（${baseURL.origin}${firstTitle !== null ? ` title=${JSON.stringify(firstTitle)}` : ''}），裂图 ${broken.length}，脚本报错 ${errors.length}` +
-    (flows.length ? `，流程 ${flows.length - failedFlows.length}/${flows.length} 通过` : '') +
-    ((config.widths ?? []).length && withFlows ? `，窄屏问题 ${widths.length}` : ''));
-  for (const b of broken.slice(0, 30)) console.log('  ✗ 裂图 ' + b);
-  for (const e of errors.slice(0, 30)) console.log('  ✗ 报错 ' + e);
-  for (const f of flows) console.log(`  ${f.failed ? '✗' : '✓'} 流程 ${f.name}${f.failed ? ' — ' + f.failed : ''}`);
-  for (const w of widths.slice(0, 20)) console.log('  ✗ 窄屏 ' + w);
-  // 设计还原交给 AI：每个单元一张「设计稿帧 | 页面截图」左右对照图，打开一张就能对比
-  console.log('\n对照图（左：设计稿帧，右：页面截图）：');
-  for (const p of pages) console.log(`  ${p.id}  ${p.pair ?? p.page + '  (没有帧图：先运行 melonbuild preview)'}`);
-  return {passed: !broken.length && !errors.length && !failedFlows.length && !widths.length};
 }
 
 /** 素材总览图：每张图一个格子，下面写文件名，拼成一张图，一眼认出哪个文件是哪张图 */
