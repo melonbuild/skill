@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.12
+  version: 0.3.13
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -13,7 +13,7 @@ metadata:
 
 Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).
-2. **Trust the AST and understand the design through `MB` before coding — do not bulk-open `preview/*.png` beforehand.** `MB outline`, `MB tokens`, `MB show`, and `MB diff` give exact, authoritative Figma layout, styles, copy, and state differences. Every image opened early stays in context and multiplies token cost and latency across all remaining steps: open `overview.png` at most once for canvas scope, and at most 1–2 single frames only if `MB show` still leaves genuine visual ambiguity; save visual inspection for `MB check` `pairs/` after implementation.
+2. **Trust the AST and understand the design through `MB` before coding — do not bulk-open `preview/*.png` beforehand.** `MB outline`, `MB tokens`, `MB show`, and `MB diff` give exact, authoritative Figma layout, styles, copy, and state differences. Every image opened early stays in context and multiplies token cost and latency across all remaining steps: open `overview.png` once for canvas scope, and open a specific single frame only when `MB show` still leaves genuine visual ambiguity; save routine visual inspection for `MB check` `pairs/` after implementation.
 3. **Use the original exported image and icon files from the AST by default** — never draw rough substitute SVGs or use emojis. Only map standard UI icons to a UI library's icon set when the project or user explicitly targets that component library.
 
 Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare` requires CLI 0.1.9 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.9 …`. Respond in the user's language.
