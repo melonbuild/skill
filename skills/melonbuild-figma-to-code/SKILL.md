@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.14
+  version: 0.3.15
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -37,13 +37,13 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
    - If login is required, ask the user to run `melonbuild login`. Exit code `3` means a quota or size limit was exceeded — report the reason and subscription link.
 
 2. **Extract Structure & Tokens Before Coding**
-   - Run `node MB outline <ast>` and `node MB tokens <ast>`, then batch `node MB show <ast> <id-or-component…> [--depth N] [--expand]` on shared shells, cards, forms, and modals, and `node MB diff <ast> <A> <B>` for state variants. Use `sourceAst` for frames outside the prepared subset. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md) for field details.
+   - Run `node MB outline <ast> && node MB tokens <ast>` in one command, then batch core shells, cards, forms, and modals in as few `node MB show <ast> <id-or-component…> [--depth N] [--expand]` calls as possible (avoid one-by-one queries), and use `node MB diff <ast> <A> <B>` for state variants. Use `sourceAst` for frames outside the prepared subset. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md) for field details.
 
 3. **Implement State-Driven Code & Verify Once**
    - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
    - If delegating to subagents, pass each subagent only its relevant AST slice and component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
    - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
-   - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — fix real defects in batches, recheck touched units with `--unit`, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts). Run `node MB prune <ast> <src-dir> --apply` at the end to remove unused downloaded assets.
+   - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — inspect representative `pairs/` (key desktop/mobile screens and distinct layouts rather than near-duplicate states), fix real defects in batches, recheck touched units with `--unit`, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts). Run `node MB prune <ast> <src-dir> --apply` at the end to remove unused downloaded assets.
 
 ## 可选的决策模型
 
