@@ -2,14 +2,14 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.17
+  version: 0.3.18
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
 
 **Scope follows the user's request.** If the user asks for a single component, a partial view, or a specific change, deliver only that part. Implement every supported detail and state within scope completely and with high visual fidelity, while staying fast.
 
-**Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions. Base unknown business logic on the existing codebase or the user's instructions — do not wire unspecified controls to unrelated flows. When key direction is ambiguous (e.g., standalone clickable demo vs. real project/API integration, or whether to fill un-drawn UI states/details by product sense vs. leaving clean callback/placeholder stubs), ask the user briefly upfront before coding; when running non-interactively or when gaps remain, explicitly list every un-drawn design gap and assumption in the final summary.
+**Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions. Base unknown business logic on the existing codebase or the user's instructions — do not wire unspecified controls to unrelated flows. When key direction is ambiguous (e.g., standalone interactive demo vs. real project/API integration, or whether to fill un-drawn UI states/details by product sense vs. leaving clean callback/placeholder stubs), ask the user briefly upfront before coding; when running non-interactively or when gaps remain, explicitly list every un-drawn design gap and assumption in the final summary.
 
 Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).
