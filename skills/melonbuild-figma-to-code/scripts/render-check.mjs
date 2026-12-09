@@ -312,13 +312,24 @@ export async function renderCheck({routes, project = '.', selected, report, getU
         const page = await browser.newPage({viewport: size});
         page.on('pageerror', e => errors.push(`${id} ${entry.url}：${e.message.split('\n')[0]}`));
         const file = id.replace(':', '-') + '.png', frame = ['png', 'jpg', 'jpeg', 'webp'].map(ext => join(work, 'preview', id.replace(':', '-') + '.' + ext)).find(existsSync) ?? null;
+        let stepInfo = '';
         try {
           // 单元可以带 steps（和 flows 同样的步骤）：模拟接口（stub）先生效，再打开地址，然后等待 / 点击 / 滚动到这个状态
           const steps = entry.steps ?? (entry.click ?? []).map(click => ({click}));
-          for (const step of steps.filter(st => st.stub !== undefined)) await runStep(page, step, baseURL, shots);
+          for (const [si, step] of steps.entries()) {
+            if (step.stub === undefined) continue;
+            stepInfo = `第 ${si + 1} 步 ${describe(step)} `;
+            await runStep(page, step, baseURL, shots);
+          }
+          stepInfo = '';
           await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
           if (firstTitle === null) firstTitle = await page.title().catch(() => '');
-          for (const step of steps.filter(st => st.stub === undefined)) await runStep(page, step, baseURL, shots);
+          for (const [si, step] of steps.entries()) {
+            if (step.stub !== undefined) continue;
+            stepInfo = `第 ${si + 1} 步 ${describe(step)} `;
+            await runStep(page, step, baseURL, shots);
+          }
+          stepInfo = '';
           await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
           await page.waitForTimeout(300);
           for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
@@ -328,7 +339,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
           await page.screenshot({path: join(shots, file)});
           pageSlots[idx] = {id, page: join(shots, file), frame, pair: frame ? await pairImage(browser, frame, join(shots, file), join(work, 'pairs', file)) : null};
         } catch (error) {
-          errors.push(`${id} ${entry.url}：打不开（${error.message.split('\n')[0]}）`);
+          errors.push(`${id} ${entry.url}：${stepInfo ? stepInfo + '失败' : '打不开'}（${error.message.split('\n')[0]}）`);
         } finally {
           await page.close();
         }

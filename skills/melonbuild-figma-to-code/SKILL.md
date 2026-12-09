@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.9
+  version: 0.3.10
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -41,6 +41,7 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 
 3. **Implement State-Driven Code & Verify Once**
    - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
+   - If delegating to subagents, pass each subagent only its relevant AST slice and component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
    - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
    - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — fix real defects in batches, recheck touched units with `--unit`, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts).
 
