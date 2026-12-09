@@ -20,7 +20,7 @@
 
 **Nodes with `opacity: 0`** are spacer boxes (often named `Spacing`). Keep them as elements rather than rewriting them into margins.
 
-**Five style references**: `layout`, `fills`, `fontStyle`, `strokes`, and `effects` reference keys in `globalStyles`. `mb show` prints the resolved values (with `extends` already merged) in the trailing `styles:` section.
+**Five style references**: `layout`, `fills`, `fontStyle`, `strokes`, and `effects` reference keys in `globalStyles`. In `mb show`, resolved `layout` properties are inlined directly on each node in `[...]` (e.g. `[row align=flex-start gap=8px pad="5px 0 0 16px" rel]`, passing through all non-default layout fields losslessly), while visual tokens (`fills`, `fontStyle`, `strokes`, `effects`) are printed in the trailing `styles:` section with `extends` already merged.
 
 Different instances of the same template can have different layer names (e.g. `"Selected"` vs `"Unselected"`). `show --expand` displays each instance's own layer names.
 
@@ -107,8 +107,9 @@ The manifest lists each implemented unit and the URL that opens it (keyed by uni
 | `drag` + `dx` / `dy` | Drag by pixel delta from the target element's center (`drag: true` starts near the top of the viewport) |
 | `stub` + `status` / `json` / `body` | Intercept a URL pattern (e.g. `"**/api/orders"`) in browser tests and return the given HTTP status and JSON/text body; place before the step that triggers the request |
 | `wait` | Wait for milliseconds (max 5000); prefer `see` / `notSee` when waiting for UI text |
+| `shot` | Save a screenshot of the current state to `shots/<name>.png` next to the manifest |
 
-All steps operate only on **visible** elements with a 5-second timeout per step; uncaught page script errors also fail the flow. Failures report the step index, action, and reason. `widths` checks horizontal overflow for every URL in `units` and `pages` — list only the viewport widths required. Passing `--unit <id>` checks a single unit and skips flows and width checks.
+All steps operate only on **visible** elements with a 5-second timeout per step; uncaught page script errors also fail the flow. Failures report the step index, action, and reason. `widths` checks horizontal overflow for every URL in `units` and `pages` — list only the viewport widths required. Passing `--unit <id,...>` checks only the selected units and skips flows and width checks.
 
 `check` only flags deterministic script-verifiable defects: broken images (image URLs that failed to load), page runtime errors, failed flow steps, and horizontal overflow at the specified widths. Visual fidelity is judged by inspecting the screenshots, not by the script.
 

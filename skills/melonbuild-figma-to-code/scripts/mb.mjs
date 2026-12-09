@@ -127,13 +127,49 @@ function locate(spec,expanded=false){
 }
 
 // ---------- show ----------
-function attrLine(n,env){
+function formatLayout(key){
+  const s=style(key);if(!s||typeof s!=='object'||Array.isArray(s))return null;
+  for(const v of Object.values(s))if(typeof v==='string'&&v.length>80)return null;
+  const q=v=>{const str=String(v);return /\s/.test(str)?`"${str}"`:str;};
+  const out=[];
+  if(s.mode==='row')out.push('row');
+  else if(s.mode==='column')out.push('col');
+  else if(s.mode&&s.mode!=='none')out.push(s.mode);
+  if(s.alignItems)out.push('align='+s.alignItems);
+  if(s.justifyContent&&s.justifyContent!=='flex-start')out.push('justify='+s.justifyContent);
+  if(s.gap!==undefined)out.push('gap='+q(s.gap));
+  if(s.padding!==undefined)out.push('pad='+q(String(s.padding).replace(/\b0px\b/g,'0')));
+  if(s.position==='absolute')out.push('abs');
+  else if(s.position==='relative')out.push('rel');
+  else if(s.position)out.push('position='+q(s.position));
+  if(s.flexGrow===true)out.push('grow');
+  else if(s.flexGrow!==undefined&&s.flexGrow!==false)out.push('flexGrow='+q(s.flexGrow));
+  if(typeof s.sizing==='string'){
+    const [sw,sh]=s.sizing.split('/');
+    if(sw==='fill')out.push('w=fill');
+    if(sh==='fill')out.push('h=fill');
+  }
+  const handled=new Set(['mode','alignItems','justifyContent','gap','padding','position','flexGrow','sizing','noShrink','isolation']);
+  for(const [k,v] of Object.entries(s)){
+    if(handled.has(k)||v===undefined||v===null)continue;
+    if(k==='flexBasis'&&s.flexGrow===true&&String(v)==='0')continue;
+    out.push(k+'='+q(v));
+  }
+  if(s.noShrink===false)out.push('noShrink=false');
+  return out.length?'['+out.join(' ')+']':'';
+}
+function attrLine(n,env,note){
   const parts=[];const v=k=>bind(n[k],env);
   for(const k of Object.keys(n)){
     if(['tag','t','id','name','children','text','args','nodeHints','__template','__path','__semId'].includes(k))continue;
     if(k==='width'&&'height' in n){parts.push(val(v('width'))+'x'+val(v('height')));continue;}
     if(k==='height'&&'width' in n)continue;
     const x=v(k);if(x===null||x===undefined)continue; // param resolved to "absent"
+    if(k==='layout'&&typeof x==='string'&&x in G){
+      const inlined=formatLayout(x);
+      if(inlined!==null){if(inlined)parts.push(inlined);continue;}
+    }
+    if(note)note(x);
     parts.push(k+'='+val(x));
   }
   return parts.join(' ');
@@ -160,7 +196,6 @@ function show(targets,maxDepth,expand){
         if(kids(n).length&&d<maxDepth)kids(n).forEach((c,i)=>rec(c,d+1,path+'/'+i,env));
         return;
       }
-      for(const k of Object.keys(n))note(bind(n[k],env));
       // TEXT 的图层名多半是内容的旧副本（实例改过文字、图层名还是主组件里的），只会误导；有内容就只给内容
       const named=n.name&&!AUTO.test(n.name)&&!(n.tag==='TEXT'&&String(n.text??'')===n.name);
       const sem=semTag(n,path);
@@ -169,7 +204,7 @@ function show(targets,maxDepth,expand){
       // 文案原样完整给出（换行写成 \n）：要逐字写进代码，截断只会写错或逼着再查一次
       const fullText=t=>String(t).replace(/\r?\n|\u2028/g,'\\n');
       const text=n.text!==undefined?'  ⟨'+(tv&&typeof tv==='object'?val(tv):fullText(tv??'∅'))+'⟩':'';
-      const a=attrLine(n,env);
+      const a=attrLine(n,env,note);
       lines.push(pad+head+(a?' '+a:'')+text);
       const c=kids(n);
       if(!c.length)return;
@@ -532,7 +567,7 @@ function subset(specs,out){
   const globalStyles=Object.fromEntries(Object.keys(G).filter(k=>keys.has(k)).map(k=>[k,G[k]]));
   const ids=new Set();walk(units,n=>{if(n.id!==undefined)ids.add(String(n.id));});
   const connectors=(ast.connectors??[]).filter(c=>ids.has(String(c.from).split('/')[0])||ids.has(String(c.to).split('/')[0]));
-  const result={name:ast.name,fileKey:ast.fileKey,...(connectors.length?{connectors}:{}),nodes:units,templates,globalStyles};
+  const result={name:ast.name,fileKey:ast.fileKey,...(connectors.length?{connectors}:{}),...(ast.semantics?{semantics:ast.semantics}:{}),nodes:units,templates,globalStyles};
   writeFileSync(out,JSON.stringify(result));
   const remote=new Set(JSON.stringify(result).match(/https:\/\/[^"\\)]+/g)??[]);
   console.log(`subset: ${units.length} units, ${used.size}/${Object.keys(T).length} templates, ${keys.size}/${Object.keys(G).length} styles, ${remote.size} image links → ${out}`);

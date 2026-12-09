@@ -176,7 +176,7 @@ function locate(page, target, kinds) {
 }
 const CLICKABLE = page => ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'option', 'switch'].map(role => t => page.getByRole(role, {name: t, exact: true}));
 const FIELDS = page => [t => page.getByLabel(t, {exact: true}), t => page.getByPlaceholder(t, {exact: true}), t => page.getByRole('textbox', {name: t, exact: true})];
-async function runStep(page, step, baseURL) {
+async function runStep(page, step, baseURL, shotsDir) {
   const timeout = 5000;
   if (step.goto !== undefined) return page.goto(new URL(step.goto, baseURL).href, {waitUntil: 'load', timeout: 15000});
   if (step.click !== undefined) return locate(page, step.click, CLICKABLE(page)).click({timeout});
@@ -215,11 +215,16 @@ async function runStep(page, step, baseURL) {
     await page.mouse.move(x + (step.dx ?? 0), y + (step.dy ?? 0), {steps: 12}); await page.mouse.up();
     return;
   }
+  if (step.shot !== undefined) {
+    const file = String(step.shot).replace(/^.*[/\\]/, '').replace(/\.png$/i, '') + '.png';
+    if (shotsDir) { mkdirSync(shotsDir, {recursive: true}); await page.screenshot({path: join(shotsDir, file)}); }
+    return;
+  }
   if (step.wait !== undefined) return page.waitForTimeout(Math.min(Number(step.wait) || 0, 5000));
   throw new Error('不认识的步骤：' + JSON.stringify(step));
 }
 const describe = step => Object.entries(step).map(([k, v]) => k + (v === true ? '' : ' ' + JSON.stringify(v))).join(' ');
-async function runFlows(browser, config, baseURL, viewport) {
+async function runFlows(browser, config, baseURL, viewport, shotsDir) {
   const results = [];
   for (const [name, steps] of Object.entries(config.flows ?? {})) {
     const page = await browser.newPage({viewport});
@@ -227,7 +232,7 @@ async function runFlows(browser, config, baseURL, viewport) {
     page.on('pageerror', e => errors.push(e.message.split('\n')[0]));
     let failed = null;
     for (const [i, step] of steps.entries()) {
-      try { await runStep(page, step, baseURL); }
+      try { await runStep(page, step, baseURL, shotsDir); }
       catch (e) { failed = `第 ${i + 1} 步 ${describe(step)}：${e.message.split('\n')[0]}`; break; }
     }
     if (!failed && errors.length) failed = '页面脚本报错：' + errors[0];
@@ -310,10 +315,10 @@ export async function renderCheck({routes, project = '.', selected, report, getU
         try {
           // 单元可以带 steps（和 flows 同样的步骤）：模拟接口（stub）先生效，再打开地址，然后等待 / 点击 / 滚动到这个状态
           const steps = entry.steps ?? (entry.click ?? []).map(click => ({click}));
-          for (const step of steps.filter(st => st.stub !== undefined)) await runStep(page, step, baseURL);
+          for (const step of steps.filter(st => st.stub !== undefined)) await runStep(page, step, baseURL, shots);
           await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
           if (firstTitle === null) firstTitle = await page.title().catch(() => '');
-          for (const step of steps.filter(st => st.stub === undefined)) await runStep(page, step, baseURL);
+          for (const step of steps.filter(st => st.stub === undefined)) await runStep(page, step, baseURL, shots);
           await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
           await page.waitForTimeout(300);
           for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
@@ -334,7 +339,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
     if (withFlows) {
       const urls = [...new Set(Object.values(config.units ?? {}).map(e => typeof e === 'string' ? e : e.url)), ...(config.pages ?? [])];
       [flows, widths] = await Promise.all([
-        runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812}),
+        runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812}, shots),
         runWidths(browser, config, baseURL, [...new Set(urls)]),
       ]);
     }
