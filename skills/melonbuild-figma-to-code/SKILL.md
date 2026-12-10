@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.21
+  version: 0.3.22
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -12,7 +12,7 @@ metadata:
 **Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions:
 - **Existing production codebase / APIs**: Stay strict — do not invent un-drawn UI states or fake fields, leave clean callback/API hooks for missing flows, and skip asking whether it is a demo.
 - **Greenfield project with unclear goal (interactive only)**: Ask briefly upfront whether the user wants a standalone interactive demo (inferred UI details) or a strict production scaffold (stubs only).
-- **Unspecified controls**: Only wire behavior that is drawn in the design, present in the codebase, or an unambiguous native browser capability (e.g., file input). For controls with no drawn destination or clear behavior, expose a clean callback hook and show a brief honest placeholder hint when triggered — never fabricate or mis-wire an unrelated action. Always list every un-drawn design gap and assumption in the final summary.
+- **Unspecified controls**: Only wire behavior that is drawn in the design, present in the codebase, or an unambiguous native browser capability (e.g., file input). For controls with no drawn destination or clear behavior, expose a clean callback hook and show a brief status notice (e.g., toast or alert) when triggered — never fabricate or mis-wire an unrelated action. List any un-drawn design gaps in the final summary.
 
 Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).
