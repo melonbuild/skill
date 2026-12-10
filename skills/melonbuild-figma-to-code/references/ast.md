@@ -56,7 +56,7 @@ Masked content lives as children of a container, with clipping applied on the co
 
 ## `check`
 
-The manifest lists each implemented unit and the URL that opens it (keyed by unit ID from `outline`). `check` opens each URL at the design width (automatically scaled for 2x / 3x designs), saves a full-page screenshot to `shots/<id>.png` next to the manifest, and creates a side-by-side comparison with the frame preview at `pairs/<id>.png` when available. Use `steps` to wait for content, click, or scroll before taking the screenshot. When mocking API responses, `stub` steps on a unit are registered before navigating to the URL.
+The manifest maps representative unit IDs from `outline` to the URL that opens them — include **one representative frame per distinct screen or layout** rather than repeating near-duplicate `same screen` state variants (verify interactive transitions in `flows` instead). `check` opens each URL at the design width (automatically scaled for 2x / 3x designs), saves a full-page screenshot to `shots/<id>.png` next to the manifest, and creates a side-by-side comparison with the frame preview at `pairs/<id>.png` when available. Use `steps` to wait for content, click, or scroll before taking the screenshot. When mocking API responses, `stub` steps on a unit are registered before navigating to the URL.
 
 ```json
 {

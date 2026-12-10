@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.22
+  version: 0.3.23
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -46,11 +46,11 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
    - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
    - If delegating to subagents, pass each subagent only its relevant AST slice and component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
    - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
-   - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`):
+   - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`). Put only **one representative frame per distinct screen or layout** in `units` (skip near-duplicate `same screen` variants from `outline`, and test interactive state transitions in `flows` instead):
      ```json
      { "baseURL": "http://localhost:<port>", "units": { "<frame-id>": "/", "<state-id>": { "url": "/", "steps": [{"click": "Submit"}, {"see": "Done"}] } }, "widths": [375, 1280], "flows": { "main": [{"goto": "/"}, {"click": "Next"}, {"see": "OK"}] } }
      ```
-   - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — inspect representative `pairs/` (key desktop/mobile screens and distinct layouts rather than near-duplicate states), fix real defects in batches, recheck touched units with `--unit`, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts). If a headless Linux screenshot renders Unicode emojis as `□` tofu, run `fc-list | grep -i emoji` — if empty, the host simply lacks an emoji font, so ignore it instead of replacing Unicode emojis with SVGs. Run `node MB prune <ast> <src-dir> --apply` at the end to remove unused downloaded assets.
+   - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — inspect the generated `pairs/`, fix real defects in batches, recheck touched units with `--unit`, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts). If a headless Linux screenshot renders Unicode emojis as `□` tofu, run `fc-list | grep -i emoji` — if empty, the host simply lacks an emoji font, so ignore it instead of replacing Unicode emojis with SVGs. Run `node MB prune <ast> <src-dir> --apply` at the end to remove unused downloaded assets.
 
 ## 可选的决策模型
 
