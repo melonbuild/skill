@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.28
+  version: 0.3.29
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -44,7 +44,7 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 
 3. **Implement State-Driven Code & Verify Once**
    - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
-   - Prefer a single agent for small/medium scopes. If delegating a large canvas to subagents, keep it to 2–3 coarse feature slices (never many tiny pipeline subagents), cut each slice with `node MB subset <ast> <ids> -o <slice.json>` instead of hand-writing a long spec, pass only that slice and the component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
+   - Work in a single agent by default. Only if the user asks for subagents or a canvas exceeds one context, keep it to 2–3 coarse feature slices (never many tiny pipeline subagents), cut each slice with `node MB subset <ast> <ids> -o <slice.json>` instead of hand-writing a long spec, pass only that slice and the component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
    - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
    - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`). Put only **one representative frame per distinct screen or layout** in `units` (skip near-duplicate `same screen` variants from `outline`), and test each user journey in `flows` from its real entry point through UI interactions:
      ```json
