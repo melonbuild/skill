@@ -2,14 +2,17 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.19
+  version: 0.3.20
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
 
 **Scope follows the user's request.** If the user asks for a single component, a partial view, or a specific change, deliver only that part. Implement every supported detail and state within scope completely and with high visual fidelity, while staying fast.
 
-**Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions. Base unknown business logic on the existing codebase or the user's instructions — never wire unspecified controls to unrelated flows. In an existing production codebase with real APIs, stay strict: do not invent un-drawn UI states or fake fields, leave clean callback/API hooks for missing flows, and skip asking whether it is a demo. Only when running interactively on a greenfield project whose goal is genuinely unclear (standalone interactive demo with inferred UI details vs. strict production scaffold with stubs), ask briefly upfront. In all cases, list every un-drawn design gap and assumption in the final summary.
+**Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions:
+- **Existing production codebase / APIs**: Stay strict — do not invent un-drawn UI states or fake fields, leave clean callback/API hooks for missing flows, and skip asking whether it is a demo.
+- **Greenfield project with unclear goal (interactive only)**: Ask briefly upfront whether the user wants a standalone interactive demo (inferred UI details) or a strict production scaffold (stubs only).
+- **Controls without a drawn destination**: Use obvious native browser behavior when unambiguous (e.g., `<input type="file">` for an image/file upload icon); if there is no drawn UI and the behavior cannot be reliably inferred, do not force a fake implementation (never wire to unrelated flows or inject made-up messages) — expose a clean callback prop and fall back to a brief placeholder notice (e.g., "待补充" / "Not yet implemented") when clicked. Always list every un-drawn design gap and assumption in the final summary.
 
 Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).
