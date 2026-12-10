@@ -34,6 +34,7 @@ Different instances of the same template can have different layer names (e.g. `"
   - Properties that change together are grouped into a `variant`, typically representing component states (selected, disabled, success, error).
   - `slotN` marks a slot; the nodes passed by the instance become that container's children.
 - Prefixes: `Cn` are component candidates; `Sn` (> 50 nodes) are screen or section shells; `Tn` (< 3 nodes) are compressed fragments. `uses` is the expanded occurrence count across the whole file.
+- Templates exist for AST deduplication — do not map every `Cn`/`Sn`/`Tn` 1:1 to a separate code file. Consolidate related templates into cohesive, domain-level components, and use the target UI library's primitives directly instead of wrapping every visual fragment.
 - Instances of the same template differ only via `args` — there are no other override channels.
 - Node `id` appears only on roots, grouping layers, units, and connector endpoints. Other nodes are addressed via `mb` paths: `<id>/<childIndex>/…`.
 
