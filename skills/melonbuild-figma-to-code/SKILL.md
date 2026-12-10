@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.27
+  version: 0.3.28
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -12,7 +12,7 @@ metadata:
 **Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions:
 - **Existing production codebase / APIs**: Stay strict — do not invent un-drawn UI states or fake fields, leave clean callback/API hooks for missing flows, and skip asking whether it is a demo.
 - **Greenfield project with unclear goal (interactive only)**: Ask briefly upfront whether the user wants a standalone interactive demo (inferred UI details) or a strict production scaffold (stubs only).
-- **Unspecified controls**: Only wire behavior that is drawn in the design, present in the codebase, or an unambiguous native browser capability (e.g., file input). For controls with no drawn destination or clear behavior, expose a clean callback hook and show a brief status notice (e.g., toast or alert) when triggered — never fabricate or mis-wire an unrelated action. List any un-drawn design gaps in the final summary.
+- **Unspecified controls**: Only wire behavior that is drawn in the design, present in the codebase, or an unambiguous native browser capability (e.g., file input). Wire real UI navigation for screens, modals, and forms that belong to a flow while keeping genuinely independent entry points as separate routes. For controls with no drawn destination or clear behavior, expose a clean callback hook and show a brief status notice (e.g., toast or alert) when triggered — never fabricate or mis-wire an unrelated action. List any un-drawn design gaps in the final summary.
 
 Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).
@@ -44,9 +44,9 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 
 3. **Implement State-Driven Code & Verify Once**
    - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
-   - If delegating to subagents, cut each slice with `node MB subset <ast> <ids> -o <slice.json>` (instead of hand-writing a long spec), pass only that slice and the component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
+   - Prefer a single agent for small/medium scopes. If delegating a large canvas to subagents, keep it to 2–3 coarse feature slices (never many tiny pipeline subagents), cut each slice with `node MB subset <ast> <ids> -o <slice.json>` instead of hand-writing a long spec, pass only that slice and the component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
    - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
-   - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`). Put only **one representative frame per distinct screen or layout** in `units` (skip near-duplicate `same screen` variants from `outline`, and test interactive state transitions in `flows` instead):
+   - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`). Put only **one representative frame per distinct screen or layout** in `units` (skip near-duplicate `same screen` variants from `outline`), and test each user journey in `flows` from its real entry point through UI interactions:
      ```json
      { "baseURL": "http://localhost:<port>", "units": { "<frame-id>": "/", "<state-id>": { "url": "/", "steps": [{"click": "Submit"}, {"see": "Done"}] } }, "widths": [375, 1280], "flows": { "main": [{"goto": "/"}, {"click": "Next"}, {"see": "OK"}] } }
      ```
