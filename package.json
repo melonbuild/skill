@@ -1,6 +1,6 @@
 {
   "name": "@melonbuild/create",
-  "version": "0.3.24",
+  "version": "0.3.25",
   "description": "Install the MelonBuild Skill into every AI coding agent on your computer: npm init @melonbuild",
   "type": "module",
   "bin": {
