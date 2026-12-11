@@ -57,7 +57,7 @@ Masked content lives as children of a container, with clipping applied on the co
 
 ## `check`
 
-The manifest maps representative unit IDs from `outline` to the URL that opens them — include **one representative frame per distinct screen or layout** rather than repeating near-duplicate `same screen` state variants (verify interactive transitions in `flows` instead). `check` opens each URL at the design width (automatically scaled for 2x / 3x designs), saves a full-page screenshot to `shots/<id>.png` next to the manifest, and creates a side-by-side comparison with the frame preview at `pairs/<id>.png` when available. Use `steps` to wait for content, click, or scroll before taking the screenshot. When mocking API responses, `stub` steps on a unit are registered before navigating to the URL.
+The manifest maps representative unit IDs from `outline` to the URL that opens them — include **one representative frame per distinct screen or layout** rather than repeating near-duplicate `same screen` state variants (verify interactive transitions in `flows` instead). `check` opens each URL at the design frame's width and height (automatically scaled for 2x / 3x designs), saves a full-page screenshot to `shots/<id>.png` next to the manifest, and creates a side-by-side comparison with the frame preview at `pairs/<id>.png`. The manifest can live in any directory (e.g. `node MB workdir`): previews are looked up in a `preview/` folder next to the manifest first, then in the directory where `prepare` downloaded them for this AST, so no copying or symlinking is needed. Use `steps` to wait for content, click, or scroll before taking the screenshot. When mocking API responses, `stub` steps on a unit are registered before navigating to the URL.
 
 ```json
 {
@@ -100,6 +100,10 @@ The manifest maps representative unit IDs from `outline` to the URL that opens t
 | `click` | Click by exact visible accessible name (button, link, tab, checkbox, etc.), falling back to visible text; also supports selectors `css=…`, `text=…`, `role=…` |
 | `fill` + `value` | Fill an input matched by label, placeholder, or accessible name |
 | `check` | Check a checkbox |
+| `press` | Press a key on the focused element, e.g. `"Enter"` to submit a chat input right after `fill` |
+| `hover` | Hover an element (same matching as `click`) to capture or verify hover states |
+| `upload` + `files` | Click the visible upload entry (same matching as `click`) and pick files in the file chooser, so hidden `<input type=file>` works; `files` are relative to the manifest, and a missing file is generated as a small sample with that name (images as a 1×1 PNG) |
+| `width` (+ `height`) | Resize the viewport mid-flow; combine with `shot` to inspect narrow or wide layouts |
 | `see` / `notSee` | Wait for text to appear / disappear |
 | `url` | Wait for the URL to contain this substring |
 | `count` + `is` | Wait for the count of visible elements matching a selector |
@@ -110,7 +114,7 @@ The manifest maps representative unit IDs from `outline` to the URL that opens t
 | `wait` | Wait for milliseconds (max 5000); prefer `see` / `notSee` when waiting for UI text |
 | `shot` | Save a screenshot of the current state to `shots/<name>.png` next to the manifest |
 
-All steps operate only on **visible** elements with a 5-second timeout per step; uncaught page script errors also fail the flow. Failures report the step index, action, and reason. `widths` checks horizontal overflow for every URL in `units` and `pages` — list only the viewport widths required. Passing `--unit <id,...>` checks only the selected units and skips flows and width checks.
+These steps cover keyboard, hover, upload and multi-width checks, so no separate Playwright scripts are needed. All steps operate only on **visible** elements with a 5-second timeout per step; uncaught page script errors also fail the flow. Failures report the step index, action, and reason. `widths` checks horizontal overflow for every URL in `units` and `pages` — list only the viewport widths required. Passing `--unit <id,...>` checks only the selected units and skips flows and width checks.
 
 `check` only flags deterministic script-verifiable defects: broken images (image URLs that failed to load), page runtime errors, failed flow steps, and horizontal overflow at the specified widths. Visual fidelity is judged by inspecting the screenshots, not by the script.
 

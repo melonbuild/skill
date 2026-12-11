@@ -502,6 +502,8 @@ async function check() {
   return renderCheck({
     routes, project, selected, report,
     getUnit: id => expandTree(locate(id,true), T),
+    // prepare 把帧图放在 AST 所在目录的上一级 preview/（与 frames[].preview 一致），清单放哪都能配对
+    previews: join(resolve(file), '..', '..', 'preview'),
   });
 }
 

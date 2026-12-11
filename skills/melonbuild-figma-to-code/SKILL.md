@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.30
+  version: 0.3.31
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -40,17 +40,17 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
    - If login is required, ask the user to run `melonbuild login`. Exit code `3` means a quota or size limit was exceeded — report the reason and subscription link.
 
 2. **Extract Structure & Tokens Before Coding**
-   - Run `node MB outline <ast> && node MB tokens <ast>` in one command, then batch core shells, cards, forms, and modals in as few `node MB show <ast> <id-or-component…> [--depth N] [--expand]` calls as possible (avoid one-by-one queries), and use `node MB diff <ast> <A> <B>` for state variants. Use `sourceAst` for frames outside the prepared subset. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md) for field details.
+   - Run `node MB outline <ast> && node MB tokens <ast>` in one command, then read the design in two passes: (1) `node MB show <ast> <ids…> --depth 30` over one representative unit per `≈g` group plus the ungrouped units; (2) `show` every template listed under `refs:`, together with `node MB diff <ast> <A> <B>` for the remaining state variants of each group. Every query result stays in context and is re-read on every later turn, so issue independent commands in parallel in the same turn (split an oversized batch into a few parallel commands instead of letting output get truncated) and do not go back to re-query nodes one by one. Use `sourceAst` for frames outside the prepared subset. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md) for field details.
 
 3. **Implement State-Driven Code & Verify Once**
-   - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps).
+   - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps). Write independent files as parallel tool calls in the same turn rather than one file per turn.
    - Work in a single agent by default. Only if the user asks for subagents or a canvas exceeds one context, keep it to 2–3 coarse feature slices (never many tiny pipeline subagents), cut each slice with `node MB subset <ast> <ids> -o <slice.json>` instead of hand-writing a long spec, pass only that slice and the component contract, and instruct subagents not to bulk-read preview images, write pixel-measuring scripts, or launch browsers — run `MB check` centrally in the main agent.
    - Before running `MB check`, start the dev server on a dedicated port with `--strictPort` so it never silently collides with another app, and confirm the `<title>` printed by `MB check` matches your app.
-   - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`). Put only **one representative frame per distinct screen or layout** in `units` (skip near-duplicate `same screen` variants from `outline`), and test each user journey in `flows` from its real entry point through UI interactions:
+   - Run `node MB check <ast> --routes <routes.json> [--unit id1,id2]` with a minimal manifest (full step reference in `references/ast.md`). Put only **one representative frame per distinct screen or layout** in `units` (skip near-duplicate `same screen` variants from `outline`), and test each user journey in `flows` from its real entry point through UI interactions. Keyboard, hover, file upload and other viewport widths are manifest steps too (`press`, `hover`, `upload`, `width` + `shot`), so `MB check` is the only browser tooling you need — never write separate Playwright scripts or read `scripts/*.mjs` source. The manifest can live anywhere (e.g. under `node MB workdir`); frame previews are paired automatically:
      ```json
      { "baseURL": "http://localhost:<port>", "units": { "<frame-id>": "/", "<state-id>": { "url": "/", "steps": [{"click": "Submit"}, {"see": "Done"}] } }, "widths": [375, 1280], "flows": { "main": [{"goto": "/"}, {"click": "Next"}, {"see": "OK"}] } }
      ```
-   - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — inspect the generated `pairs/`, fix real defects in batches, recheck touched units with `--unit`, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts). If a headless Linux screenshot renders Unicode emojis as `□` tofu, run `fc-list | grep -i emoji` — if empty, the host simply lacks an emoji font, so ignore it instead of replacing Unicode emojis with SVGs. Run `node MB prune <ast> <src-dir> --apply` at the end to remove unused downloaded assets.
+   - Use `MB check` to verify what actually matters: missing/misaligned sections, clipping or overflow, broken or wrong assets, visual hierarchy (colors/typography/borders), and real interactive/expanded states — open all generated `pairs/` (and any `shot` images) in one turn with parallel reads, fix real defects in batches, recheck touched units with `--unit` and open only their pairs, and ignore 1–4px font/pixel micro-diffs (never write pixel-measuring scripts). If a headless Linux screenshot renders Unicode emojis as `□` tofu, run `fc-list | grep -i emoji` — if empty, the host simply lacks an emoji font, so ignore it instead of replacing Unicode emojis with SVGs. Run `node MB prune <ast> <src-dir> --apply` at the end to remove unused downloaded assets.
 
 ## 可选的决策模型
 

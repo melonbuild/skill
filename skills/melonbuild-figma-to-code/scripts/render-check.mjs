@@ -9,7 +9,7 @@ import {readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, realpat
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {homedir} from 'node:os';
-import {join, resolve, dirname, delimiter} from 'node:path';
+import {join, resolve, dirname, basename, extname, delimiter} from 'node:path';
 
 /** 裂图：页面上看得见的图片（img 和背景图），地址单独加载一次，明确加载失败才算；加载慢、懒加载都不算 */
 async function brokenImages() {
@@ -160,6 +160,11 @@ export async function warmup(project = '.') {
 //                                  也可以写 Playwright 选择器：css=… text=… role=…
 //   {"fill": "手机号", "value": "13800138000"}   输入框：按标签、占位文字或可见名称找
 //   {"check": "同意协议"}          勾选复选框
+//   {"press": "Enter"}            按键（作用在当前焦点上，fill 之后焦点就在那个输入框里）
+//   {"hover": "交易卡片标题"}       鼠标悬停（看 hover 态），找法同 click
+//   {"upload": "上传凭证", "files": ["proof.png"]}   点上传入口，在文件选择框里选文件；
+//                                  files 相对清单目录，文件不存在就按文件名生成一个小样例
+//   {"width": 375}                把视口改成这个宽度（可带 "height"），配合 {"shot": "名字"} 看窄屏 / 宽屏效果
 //   {"see": "· 都在这里了哦 ·"}    等这段文字出现（5 秒内）
 //   {"notSee": "加载中..."}        等这段文字消失
 //   {"url": "/profile"}           等地址包含这段
@@ -176,12 +181,34 @@ function locate(page, target, kinds) {
 }
 const CLICKABLE = page => ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'option', 'switch'].map(role => t => page.getByRole(role, {name: t, exact: true}));
 const FIELDS = page => [t => page.getByLabel(t, {exact: true}), t => page.getByPlaceholder(t, {exact: true}), t => page.getByRole('textbox', {name: t, exact: true})];
-async function runStep(page, step, baseURL, shotsDir) {
+// 上传用的文件：清单目录下有就用；没有就按文件名生成样例（图片给 1×1 PNG，其余给一小段文本），不用准备测试文件
+const SAMPLE_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const MIME = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', txt: 'text/plain'};
+function uploadFile(work, name) {
+  const path = resolve(work, String(name));
+  if (existsSync(path)) return path;
+  const ext = extname(path).slice(1).toLowerCase();
+  return {name: basename(path), mimeType: MIME[ext] ?? 'application/octet-stream',
+    buffer: MIME[ext]?.startsWith('image/') ? SAMPLE_PNG : Buffer.from('MelonBuild check sample\n')};
+}
+/** 执行一步；work 是清单所在目录（shot 截图放 work/shots，upload 的文件相对 work） */
+async function runStep(page, step, baseURL, work) {
   const timeout = 5000;
   if (step.goto !== undefined) return page.goto(new URL(step.goto, baseURL).href, {waitUntil: 'load', timeout: 15000});
   if (step.click !== undefined) return locate(page, step.click, CLICKABLE(page)).click({timeout});
   if (step.fill !== undefined) return locate(page, step.fill, FIELDS(page)).fill(String(step.value ?? ''), {timeout});
   if (step.check !== undefined) return locate(page, step.check, [t => page.getByRole('checkbox', {name: t, exact: true}), t => page.getByLabel(t, {exact: true})]).check({timeout});
+  if (step.press !== undefined) return page.keyboard.press(String(step.press));
+  if (step.hover !== undefined) return locate(page, step.hover, CLICKABLE(page)).hover({timeout});
+  if (step.width !== undefined) return page.setViewportSize({width: Number(step.width), height: Number(step.height ?? page.viewportSize()?.height ?? 812)});
+  if (step.upload !== undefined) {
+    // 像用户一样点上传入口，在弹出的文件选择框里选文件（隐藏的 <input type=file> 也适用）
+    const files = [].concat(step.files ?? 'sample.png').map(name => uploadFile(work, name));
+    const chooser = page.waitForEvent('filechooser', {timeout});
+    chooser.catch(() => {}); // 入口没找到时，报点击的错误（更好懂），而不是"等文件选择框超时"
+    await locate(page, step.upload, CLICKABLE(page)).click({timeout});
+    return (await chooser).setFiles(files);
+  }
   if (step.see !== undefined) return visible(page.getByText(step.see, {exact: false})).first().waitFor({state: 'visible', timeout});
   if (step.notSee !== undefined) return page.getByText(step.notSee, {exact: false}).first().waitFor({state: 'hidden', timeout});
   if (step.url !== undefined) return page.waitForURL(u => u.href.includes(step.url), {timeout});
@@ -217,14 +244,15 @@ async function runStep(page, step, baseURL, shotsDir) {
   }
   if (step.shot !== undefined) {
     const file = String(step.shot).replace(/^.*[/\\]/, '').replace(/\.png$/i, '') + '.png';
-    if (shotsDir) { mkdirSync(shotsDir, {recursive: true}); await page.screenshot({path: join(shotsDir, file)}); }
+    const shotsDir = join(work, 'shots');
+    mkdirSync(shotsDir, {recursive: true}); await page.screenshot({path: join(shotsDir, file)});
     return;
   }
   if (step.wait !== undefined) return page.waitForTimeout(Math.min(Number(step.wait) || 0, 5000));
   throw new Error('不认识的步骤：' + JSON.stringify(step));
 }
 const describe = step => Object.entries(step).map(([k, v]) => k + (v === true ? '' : ' ' + JSON.stringify(v))).join(' ');
-async function runFlows(browser, config, baseURL, viewport, shotsDir) {
+async function runFlows(browser, config, baseURL, viewport, work) {
   const results = [];
   for (const [name, steps] of Object.entries(config.flows ?? {})) {
     const page = await browser.newPage({viewport});
@@ -232,7 +260,7 @@ async function runFlows(browser, config, baseURL, viewport, shotsDir) {
     page.on('pageerror', e => errors.push(e.message.split('\n')[0]));
     let failed = null;
     for (const [i, step] of steps.entries()) {
-      try { await runStep(page, step, baseURL, shotsDir); }
+      try { await runStep(page, step, baseURL, work); }
       catch (e) { failed = `第 ${i + 1} 步 ${describe(step)}：${e.message.split('\n')[0]}`; break; }
     }
     if (!failed && errors.length) failed = '页面脚本报错：' + errors[0];
@@ -278,7 +306,11 @@ async function pairImage(browser, left, right, out) {
 /** 设计稿像素 → CSS 像素：2x/3x 稿按屏宽判断（与 fidelity.md 的倍率规则一致） */
 const scaleOf = width => (width >= 1000 ? 3 : width >= 600 ? 2 : 1);
 
-export async function renderCheck({routes, project = '.', selected, report, getUnit}) {
+/**
+ * previews：prepare 下载帧图的目录（mb.mjs 按 AST 位置给出）。清单旁边的 preview/ 优先，
+ * 所以清单放哪都能配上对照图，不用把清单挪到帧图旁边或建软链接。
+ */
+export async function renderCheck({routes, project = '.', selected, report, getUnit, previews}) {
   const config = JSON.parse(readFileSync(routes, 'utf8'));
   const baseURL = new URL(config.baseURL ?? 'http://localhost:5173');
   const ids = selected.length ? selected : Object.keys(config.units ?? {});
@@ -292,6 +324,8 @@ export async function renderCheck({routes, project = '.', selected, report, getU
   }
   // 截图放在清单旁边（工作目录 W 下），和 preview 帧图配对
   const work = dirname(resolve(routes)), shots = join(work, 'shots');
+  const previewDirs = [join(work, 'preview'), previews].filter(Boolean);
+  const frameOf = id => previewDirs.flatMap(dir => ['png', 'jpg', 'jpeg', 'webp'].map(ext => join(dir, id.replace(':', '-') + '.' + ext))).find(existsSync) ?? null;
   mkdirSync(shots, {recursive: true});
   const browser = await launch(project);
   const pageSlots = new Array(ids.length), broken = [], errors = [];
@@ -311,7 +345,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
         viewport ??= size;
         const page = await browser.newPage({viewport: size});
         page.on('pageerror', e => errors.push(`${id} ${entry.url}：${e.message.split('\n')[0]}`));
-        const file = id.replace(':', '-') + '.png', frame = ['png', 'jpg', 'jpeg', 'webp'].map(ext => join(work, 'preview', id.replace(':', '-') + '.' + ext)).find(existsSync) ?? null;
+        const file = id.replace(':', '-') + '.png', frame = frameOf(id);
         let stepInfo = '';
         try {
           // 单元可以带 steps（和 flows 同样的步骤）：模拟接口（stub）先生效，再打开地址，然后等待 / 点击 / 滚动到这个状态
@@ -319,7 +353,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
           for (const [si, step] of steps.entries()) {
             if (step.stub === undefined) continue;
             stepInfo = `第 ${si + 1} 步 ${describe(step)} `;
-            await runStep(page, step, baseURL, shots);
+            await runStep(page, step, baseURL, work);
           }
           stepInfo = '';
           await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
@@ -327,7 +361,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
           for (const [si, step] of steps.entries()) {
             if (step.stub !== undefined) continue;
             stepInfo = `第 ${si + 1} 步 ${describe(step)} `;
-            await runStep(page, step, baseURL, shots);
+            await runStep(page, step, baseURL, work);
           }
           stepInfo = '';
           await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
@@ -350,7 +384,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
     if (withFlows) {
       const urls = [...new Set(Object.values(config.units ?? {}).map(e => typeof e === 'string' ? e : e.url)), ...(config.pages ?? [])];
       [flows, widths] = await Promise.all([
-        runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812}, shots),
+        runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812}, work),
         runWidths(browser, config, baseURL, [...new Set(urls)]),
       ]);
     }
