@@ -9,7 +9,8 @@ import {readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, realpat
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {homedir} from 'node:os';
-import {join, resolve, dirname, basename, extname, delimiter} from 'node:path';
+import {join, resolve, dirname, delimiter} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 /** 裂图：页面上看得见的图片（img 和背景图），地址单独加载一次，明确加载失败才算；加载慢、懒加载都不算 */
 async function brokenImages() {
@@ -160,16 +161,15 @@ export async function warmup(project = '.') {
 //                                  也可以写 Playwright 选择器：css=… text=… role=…
 //   {"fill": "手机号", "value": "13800138000"}   输入框：按标签、占位文字或可见名称找
 //   {"check": "同意协议"}          勾选复选框
-//   {"press": "Enter"}            按键（作用在当前焦点上，fill 之后焦点就在那个输入框里）
-//   {"hover": "交易卡片标题"}       鼠标悬停（看 hover 态），找法同 click
-//   {"upload": "上传凭证", "files": ["proof.png"]}   点上传入口，在文件选择框里选文件；
-//                                  files 相对清单目录，文件不存在就按文件名生成一个小样例
-//   {"width": 375}                把视口改成这个宽度（可带 "height"），配合 {"shot": "名字"} 看窄屏 / 宽屏效果
 //   {"see": "· 都在这里了哦 ·"}    等这段文字出现（5 秒内）
 //   {"notSee": "加载中..."}        等这段文字消失
 //   {"url": "/profile"}           等地址包含这段
 //   {"count": "article", "is": 1} 等看得见的、匹配 CSS 选择器的元素数量相符
 //   {"reload": true}              刷新页面（检查数据是否保存）
+//   {"shot": "3624:2904"}         截当前状态；用设计稿帧 id 命名时自动和这一帧拼对照图
+// 一句话说不清的（按键、悬停、上传、读值断言、改视口…）直接写 Playwright 函数当一步：
+//   async ({page, shot}) => { await page.getByRole('textbox').press('Enter'); }   抛错即失败
+// 清单写成 routes.mjs（export default {...}）就能放函数；setup 在每个页面打开地址前执行，context 原样传给 Playwright。
 // 流程里出现页面脚本报错也算失败。widths 给出要检查横向溢出的屏宽，对 units 里的每个地址都查一遍。
 const isSelector = t => /^(css|text|role|xpath|id)=|^[#.[]|^\/\//.test(t);
 // 惰性定位：不当场挑元素，交给 Playwright 在点击时解析，页面跳转、重新渲染后会自动重新找。
@@ -181,34 +181,14 @@ function locate(page, target, kinds) {
 }
 const CLICKABLE = page => ['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'option', 'switch'].map(role => t => page.getByRole(role, {name: t, exact: true}));
 const FIELDS = page => [t => page.getByLabel(t, {exact: true}), t => page.getByPlaceholder(t, {exact: true}), t => page.getByRole('textbox', {name: t, exact: true})];
-// 上传用的文件：清单目录下有就用；没有就按文件名生成样例（图片给 1×1 PNG，其余给一小段文本），不用准备测试文件
-const SAMPLE_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-const MIME = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', txt: 'text/plain'};
-function uploadFile(work, name) {
-  const path = resolve(work, String(name));
-  if (existsSync(path)) return path;
-  const ext = extname(path).slice(1).toLowerCase();
-  return {name: basename(path), mimeType: MIME[ext] ?? 'application/octet-stream',
-    buffer: MIME[ext]?.startsWith('image/') ? SAMPLE_PNG : Buffer.from('MelonBuild check sample\n')};
-}
-/** 执行一步；work 是清单所在目录（shot 截图放 work/shots，upload 的文件相对 work） */
-async function runStep(page, step, baseURL, work) {
+/** 执行一步：JSON 步骤，或 Playwright 函数（拿到 {page, shot}，能做 Playwright 能做的任何事，抛错即失败） */
+async function runStep(page, step, baseURL, shot) {
+  if (typeof step === 'function') return step({page, shot});
   const timeout = 5000;
   if (step.goto !== undefined) return page.goto(new URL(step.goto, baseURL).href, {waitUntil: 'load', timeout: 15000});
   if (step.click !== undefined) return locate(page, step.click, CLICKABLE(page)).click({timeout});
   if (step.fill !== undefined) return locate(page, step.fill, FIELDS(page)).fill(String(step.value ?? ''), {timeout});
   if (step.check !== undefined) return locate(page, step.check, [t => page.getByRole('checkbox', {name: t, exact: true}), t => page.getByLabel(t, {exact: true})]).check({timeout});
-  if (step.press !== undefined) return page.keyboard.press(String(step.press));
-  if (step.hover !== undefined) return locate(page, step.hover, CLICKABLE(page)).hover({timeout});
-  if (step.width !== undefined) return page.setViewportSize({width: Number(step.width), height: Number(step.height ?? page.viewportSize()?.height ?? 812)});
-  if (step.upload !== undefined) {
-    // 像用户一样点上传入口，在弹出的文件选择框里选文件（隐藏的 <input type=file> 也适用）
-    const files = [].concat(step.files ?? 'sample.png').map(name => uploadFile(work, name));
-    const chooser = page.waitForEvent('filechooser', {timeout});
-    chooser.catch(() => {}); // 入口没找到时，报点击的错误（更好懂），而不是"等文件选择框超时"
-    await locate(page, step.upload, CLICKABLE(page)).click({timeout});
-    return (await chooser).setFiles(files);
-  }
   if (step.see !== undefined) return visible(page.getByText(step.see, {exact: false})).first().waitFor({state: 'visible', timeout});
   if (step.notSee !== undefined) return page.getByText(step.notSee, {exact: false}).first().waitFor({state: 'hidden', timeout});
   if (step.url !== undefined) return page.waitForURL(u => u.href.includes(step.url), {timeout});
@@ -242,25 +222,24 @@ async function runStep(page, step, baseURL, work) {
     await page.mouse.move(x + (step.dx ?? 0), y + (step.dy ?? 0), {steps: 12}); await page.mouse.up();
     return;
   }
-  if (step.shot !== undefined) {
-    const file = String(step.shot).replace(/^.*[/\\]/, '').replace(/\.png$/i, '') + '.png';
-    const shotsDir = join(work, 'shots');
-    mkdirSync(shotsDir, {recursive: true}); await page.screenshot({path: join(shotsDir, file)});
-    return;
-  }
+  if (step.shot !== undefined) return shot(step.shot);
   if (step.wait !== undefined) return page.waitForTimeout(Math.min(Number(step.wait) || 0, 5000));
   throw new Error('不认识的步骤：' + JSON.stringify(step));
 }
-const describe = step => Object.entries(step).map(([k, v]) => k + (v === true ? '' : ' ' + JSON.stringify(v))).join(' ');
-async function runFlows(browser, config, baseURL, viewport, work) {
+const describe = step => typeof step === 'function' ? '函数' + (step.name ? ' ' + step.name : '') :
+  Object.entries(step).map(([k, v]) => k + (v === true ? '' : ' ' + JSON.stringify(v))).join(' ');
+// 流程可以是一串步骤，也可以整条写成一个 Playwright 函数
+const stepsOf = flow => (typeof flow === 'function' ? [flow] : flow ?? []);
+async function runFlows(open, config, baseURL, viewport, takeShot) {
   const results = [];
-  for (const [name, steps] of Object.entries(config.flows ?? {})) {
-    const page = await browser.newPage({viewport});
+  for (const [name, flow] of Object.entries(config.flows ?? {})) {
+    const steps = stepsOf(flow);
+    const page = await open(viewport);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message.split('\n')[0]));
     let failed = null;
     for (const [i, step] of steps.entries()) {
-      try { await runStep(page, step, baseURL, work); }
+      try { await runStep(page, step, baseURL, name => takeShot(page, name)); }
       catch (e) { failed = `第 ${i + 1} 步 ${describe(step)}：${e.message.split('\n')[0]}`; break; }
     }
     if (!failed && errors.length) failed = '页面脚本报错：' + errors[0];
@@ -269,10 +248,10 @@ async function runFlows(browser, config, baseURL, viewport, work) {
   }
   return results;
 }
-async function runWidths(browser, config, baseURL, urls) {
+async function runWidths(open, config, baseURL, urls) {
   const problems = [];
   for (const width of config.widths ?? []) {
-    const page = await browser.newPage({viewport: {width, height: 800}});
+    const page = await open({width, height: 800});
     for (const url of urls) {
       try {
         await page.goto(new URL(url, baseURL).href, {waitUntil: 'load', timeout: 15000});
@@ -303,6 +282,24 @@ async function pairImage(browser, left, right, out) {
   } finally { await page.close(); }
 }
 
+/** 截当前状态：等字体，按页面真实内容高度截（不篡改内部 overflow，固定高度的聊天窗、弹窗照原样），关掉动画；截完恢复视口，流程可以接着走 */
+async function capture(page, out) {
+  await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
+  const size = page.viewportSize();
+  const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
+  const grow = size && full > size.height;
+  if (grow) { await page.setViewportSize({width: size.width, height: Math.min(full, 16000)}); await page.waitForTimeout(200); }
+  await page.screenshot({path: out, animations: 'disabled'});
+  if (grow) await page.setViewportSize(size);
+  return out;
+}
+
+/** 清单：routes.json，或 routes.mjs / .js（export default {...}，步骤和 setup 可以写函数） */
+async function loadManifest(routes) {
+  if (/\.[cm]?js$/i.test(routes)) { const mod = await import(pathToFileURL(resolve(routes)).href); return mod.default ?? mod; }
+  return JSON.parse(readFileSync(routes, 'utf8'));
+}
+
 /** 设计稿像素 → CSS 像素：2x/3x 稿按屏宽判断（与 fidelity.md 的倍率规则一致） */
 const scaleOf = width => (width >= 1000 ? 3 : width >= 600 ? 2 : 1);
 
@@ -311,7 +308,7 @@ const scaleOf = width => (width >= 1000 ? 3 : width >= 600 ? 2 : 1);
  * 所以清单放哪都能配上对照图，不用把清单挪到帧图旁边或建软链接。
  */
 export async function renderCheck({routes, project = '.', selected, report, getUnit, previews}) {
-  const config = JSON.parse(readFileSync(routes, 'utf8'));
+  const config = await loadManifest(routes);
   const baseURL = new URL(config.baseURL ?? 'http://localhost:5173');
   const ids = selected.length ? selected : Object.keys(config.units ?? {});
   if (!ids.length) throw new Error('清单里没有单元：units 需要列出本次实现的单元（单元 id → 地址）');
@@ -328,8 +325,24 @@ export async function renderCheck({routes, project = '.', selected, report, getU
   const frameOf = id => previewDirs.flatMap(dir => ['png', 'jpg', 'jpeg', 'webp'].map(ext => join(dir, id.replace(':', '-') + '.' + ext))).find(existsSync) ?? null;
   mkdirSync(shots, {recursive: true});
   const browser = await launch(project);
-  const pageSlots = new Array(ids.length), broken = [], errors = [];
+  const pageSlots = new Array(ids.length), broken = [], errors = [], flowShots = [];
   let flows = [], widths = [], viewport = null, firstTitle = null;
+  // 每个页面：context 原样传给 Playwright（语言、时区、深色、触屏…），相对地址按 baseURL 解析，打开地址前先跑 setup（模拟接口、冻结时间、预置登录态…）
+  const open = async (size, setup) => {
+    const page = await browser.newPage({...(config.context ?? {}), viewport: size, baseURL: baseURL.href});
+    // 函数步骤和 JSON 步骤一样：等待 5 秒、打开地址 15 秒（Playwright 默认 30 秒，出错时白等）
+    page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(15000);
+    for (const fn of [config.setup, setup]) if (typeof fn === 'function') await fn({page});
+    return page;
+  };
+  // 流程中途截图：用设计稿帧 id 命名就和这一帧拼对照图
+  const takeShot = async (page, name) => {
+    const id = String(name).replace(/^.*[/\\]/, '').replace(/\.png$/i, ''), file = id.replace(':', '-') + '.png', out = join(shots, file);
+    await capture(page, out);
+    const frame = frameOf(id);
+    flowShots.push({id, page: out, frame, pair: frame ? await pairImage(browser, frame, out, join(work, 'pairs', file)) : null});
+    return out;
+  };
   try {
     let cursor = 0;
     const worker = async () => {
@@ -343,17 +356,20 @@ export async function renderCheck({routes, project = '.', selected, report, getU
         const scale = scaleOf(designWidth);
         const size = {width: Math.round(designWidth / scale), height: Math.round(designHeight / scale)};
         viewport ??= size;
-        const page = await browser.newPage({viewport: size});
-        page.on('pageerror', e => errors.push(`${id} ${entry.url}：${e.message.split('\n')[0]}`));
+        let page = null;
         const file = id.replace(':', '-') + '.png', frame = frameOf(id);
         let stepInfo = '';
         try {
           // 单元可以带 steps（和 flows 同样的步骤）：模拟接口（stub）先生效，再打开地址，然后等待 / 点击 / 滚动到这个状态
           const steps = entry.steps ?? (entry.click ?? []).map(click => ({click}));
+          stepInfo = 'setup ';
+          page = await open(size, entry.setup);
+          page.on('pageerror', e => errors.push(`${id} ${entry.url}：${e.message.split('\n')[0]}`));
+          const shot = name => takeShot(page, name);
           for (const [si, step] of steps.entries()) {
             if (step.stub === undefined) continue;
             stepInfo = `第 ${si + 1} 步 ${describe(step)} `;
-            await runStep(page, step, baseURL, work);
+            await runStep(page, step, baseURL, shot);
           }
           stepInfo = '';
           await page.goto(new URL(entry.url, baseURL).href, {waitUntil: 'load', timeout: 15000});
@@ -361,21 +377,18 @@ export async function renderCheck({routes, project = '.', selected, report, getU
           for (const [si, step] of steps.entries()) {
             if (step.stub !== undefined) continue;
             stepInfo = `第 ${si + 1} 步 ${describe(step)} `;
-            await runStep(page, step, baseURL, work);
+            await runStep(page, step, baseURL, shot);
           }
           stepInfo = '';
           await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
           await page.waitForTimeout(300);
           for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
-          // 按页面真实渲染结果截图（不强行篡改内部 overflow/max-height，避免破坏固定高度聊天窗或滚动弹窗）
-          const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
-          if (full > size.height) { await page.setViewportSize({width: size.width, height: Math.min(full, 16000)}); await page.waitForTimeout(200); }
-          await page.screenshot({path: join(shots, file)});
+          await capture(page, join(shots, file));
           pageSlots[idx] = {id, page: join(shots, file), frame, pair: frame ? await pairImage(browser, frame, join(shots, file), join(work, 'pairs', file)) : null};
         } catch (error) {
           errors.push(`${id} ${entry.url}：${stepInfo ? stepInfo + '失败' : '打不开'}（${error.message.split('\n')[0]}）`);
         } finally {
-          await page.close();
+          await page?.close();
         }
       }
     };
@@ -384,11 +397,11 @@ export async function renderCheck({routes, project = '.', selected, report, getU
     if (withFlows) {
       const urls = [...new Set(Object.values(config.units ?? {}).map(e => typeof e === 'string' ? e : e.url)), ...(config.pages ?? [])];
       [flows, widths] = await Promise.all([
-        runFlows(browser, config, baseURL, viewport ?? {width: 375, height: 812}, work),
-        runWidths(browser, config, baseURL, [...new Set(urls)]),
+        runFlows(open, config, baseURL, viewport ?? {width: 375, height: 812}, takeShot),
+        runWidths(open, config, baseURL, [...new Set(urls)]),
       ]);
     }
-    if (report) writeFileSync(report, JSON.stringify({broken, errors, flows, widths, pages}, null, 2) + '\n');
+    if (report) writeFileSync(report, JSON.stringify({broken, errors, flows, widths, pages, flowShots}, null, 2) + '\n');
     const failedFlows = flows.filter(f => f.failed);
     console.log(`check: ${ids.length} 个单元（${baseURL.origin}${firstTitle !== null ? ` title=${JSON.stringify(firstTitle)}` : ''}），裂图 ${broken.length}，脚本报错 ${errors.length}` +
       (flows.length ? `，流程 ${flows.length - failedFlows.length}/${flows.length} 通过` : '') +
@@ -400,6 +413,7 @@ export async function renderCheck({routes, project = '.', selected, report, getU
     // 设计还原交给 AI：每个单元一张「设计稿帧 | 页面截图」左右对照图，打开一张就能对比
     console.log('\n对照图（左：设计稿帧，右：页面截图）：');
     for (const p of pages) console.log(`  ${p.id}  ${p.pair ?? p.page + '  (没有帧图：先运行 melonbuild preview)'}`);
+    for (const p of flowShots) console.log(`  ${p.id}  ${p.pair ?? p.page}${p.pair ? '  (流程截图)' : ''}`);
     return {passed: !broken.length && !errors.length && !failedFlows.length && !widths.length};
   } finally {
     await browser.close();

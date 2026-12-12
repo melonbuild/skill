@@ -16,7 +16,7 @@ const USAGE=`mb.mjs <command> <ast.json> [args]
                                        share one styles block; --expand inlines component refs
   diff     <ast> <idA> <idB>           what changes from A to B (state merging)
   texts    <ast> [id]                  all text content (deduped)
-  check    <ast> --routes <file> [--unit id,...] [--report <file>]
+  check    <ast> --routes <routes.json|routes.mjs> [--unit id,...] [--report <file>]
                                        deterministic only: broken images, page errors, the routes file's flows
                                        (interaction steps) and widths (overflow); screenshots each unit next to
                                        its preview frame for you to compare with the design
