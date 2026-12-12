@@ -6,7 +6,7 @@ node MB check <ast> --routes <routes.mjs|routes.json> [--unit id1,id2] [--report
 
 `MB check` is the whole browser harness: it finds or installs Playwright and a browser, opens every unit at its design frame size (2x / 3x designs scaled automatically), waits for fonts, screenshots with animations disabled, and pairs each screenshot with the design frame as `pairs/<id>.png` (left: design, right: page). It also runs your flows and checks widths. Do not write standalone Playwright scripts and do not read `scripts/*.mjs` source — everything below runs inside `check`.
 
-It only flags deterministic defects: broken images, page script errors, failed steps, and horizontal overflow at `widths`. Visual fidelity is judged by you from the pairs. `--unit` rechecks only those units (flows and widths are skipped).
+It only fails on deterministic defects: broken images, page script errors, failed steps, and horizontal overflow at `widths`. On every screenshot it also lists layout hints — truncated text, content or shadows clipped by a container, shadows covered by a later sibling — which may be intentional in the design, so judge them against the pairs. Visual fidelity is judged by you from the pairs. `--unit` rechecks only those units (flows and widths are skipped).
 
 The manifest can live in any directory (e.g. `node MB workdir`); `shots/` and `pairs/` are written next to it and frame previews are found automatically.
 
@@ -57,7 +57,7 @@ A plain `routes.json` works the same way when every step is a JSON step (no `set
 
 ## Steps
 
-Use a JSON step when one line says it; write a Playwright function for anything else — keyboard, hover, upload, reading values or states, viewport changes, delayed or failing responses. A function step receives `{page, shot}`; throw to fail. `page` already has `baseURL` (so `page.goto('/x')` works) and a 5-second default timeout. `shot(name)` saves `shots/<name>.png`; if `name` is a frame id, it is also paired with that frame.
+Use a JSON step when one line says it; write a Playwright function for anything else — keyboard, hover, upload, reading values or states, viewport changes, delayed or failing responses. If a JSON step can't match an element, write a function instead — never change product markup to suit the checker. A function step receives `{page, shot}`; throw to fail. `page` already has `baseURL` (so `page.goto('/x')` works) and a 5-second default timeout. `shot(name)` saves `shots/<name>.png`; if `name` is a frame id, it is also paired with that frame.
 
 | JSON step | Action |
 |---|---|

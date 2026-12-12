@@ -282,16 +282,108 @@ async function pairImage(browser, left, right, out) {
   } finally { await page.close(); }
 }
 
+/**
+ * 布局提示（在浏览器里跑）：脚本能确定查到、但设计稿可能本来如此的三类问题，交给 AI 对照判断，不算失败。
+ *   截断：元素自己的文字放不下（省略号、行数限制、overflow 裁掉）
+ *   裁切：有内容的元素（文字、按钮、输入框）或元素的阴影，被会裁切的祖先（overflow 非 visible，滚动方向除外）切掉一部分
+ *   遮挡：元素的阴影落在后绘制的兄弟元素下面（比如悬浮卡片的阴影被下一张卡片盖住）
+ */
+function layoutIssues() {
+  const issues = [], MIN = 3;
+  const shown = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0; };
+  const label = el => {
+    const text = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.value || '').trim().replace(/\s+/g, ' ');
+    const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '';
+    return el.tagName.toLowerCase() + cls + (text ? ` "${text.length > 24 ? text.slice(0, 24) + '…' : text}"` : '');
+  };
+  const ownText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+  // 有意义的内容：文字、可交互控件、图标大小（≤48px）的图（被裁掉的大图多半是有意裁切的背景）
+  const icon = el => { const r = el.getBoundingClientRect(); return Math.max(r.width, r.height) <= 48 && (el.matches('img, svg') || getComputedStyle(el).backgroundImage !== 'none'); };
+  const meaningful = el => ownText(el) || el.matches('button, a[href], input, select, textarea, [role="button"], [role="link"]') || icon(el);
+  // 阴影看得见的部分向四周伸出多远：扩散 + 一半模糊半径（再往外浓度不到边缘的 16%，裁掉也看不出来）
+  const shadowOut = cs => {
+    const o = {l: 0, r: 0, t: 0, b: 0};
+    if (!cs.boxShadow || cs.boxShadow === 'none') return null;
+    for (const part of cs.boxShadow.split(/,(?![^(]*\))/)) {
+      if (/\binset\b/.test(part)) continue;
+      const [x = 0, y = 0, blur = 0, spread = 0] = (part.replace(/[a-z]+\([^)]*\)/gi, '').match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+      const e = spread + blur / 2;
+      o.l = Math.max(o.l, e - x); o.r = Math.max(o.r, e + x); o.t = Math.max(o.t, e - y); o.b = Math.max(o.b, e + y);
+    }
+    return o.l || o.r || o.t || o.b ? o : null;
+  };
+  // 最近的会裁切它的祖先；绝对定位只被包含块及以上裁切，fixed 不被裁切
+  const clipper = el => {
+    const cs = getComputedStyle(el);
+    if (cs.position === 'fixed') return null;
+    let needBlock = cs.position === 'absolute';
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const ps = getComputedStyle(p);
+      if (needBlock) { if (ps.position === 'static' && ps.transform === 'none') continue; needBlock = false; }
+      if (ps.overflowX !== 'visible' || ps.overflowY !== 'visible') return p;
+      if (ps.position === 'fixed') return null;
+    }
+    return null;
+  };
+  const cut = (box, el, c) => {
+    const cs = getComputedStyle(c), cr = c.getBoundingClientRect();
+    const x0 = cr.left + c.clientLeft, y0 = cr.top + c.clientTop, x1 = x0 + c.clientWidth, y1 = y0 + c.clientHeight;
+    // 滚动方向上超出的部分能滚到，不算裁切
+    const scrollX = /auto|scroll/.test(cs.overflowX) && c.scrollWidth > c.clientWidth + 1;
+    const scrollY = /auto|scroll/.test(cs.overflowY) && c.scrollHeight > c.clientHeight + 1;
+    if (box.right <= x0 || box.left >= x1 || box.bottom <= y0 || box.top >= y1) return null; // 整个在外面：有意藏起来的
+    const sides = [];
+    if (!scrollX && x0 - box.left >= MIN) sides.push(`左 ${Math.round(x0 - box.left)}px`);
+    if (!scrollX && box.right - x1 >= MIN) sides.push(`右 ${Math.round(box.right - x1)}px`);
+    if (!scrollY && y0 - box.top >= MIN) sides.push(`上 ${Math.round(y0 - box.top)}px`);
+    if (!scrollY && box.bottom - y1 >= MIN) sides.push(`下 ${Math.round(box.bottom - y1)}px`);
+    return sides.length ? sides.join('、') : null;
+  };
+  const layer = el => { const cs = getComputedStyle(el); if (cs.position === 'static') return 0; const z = parseInt(cs.zIndex, 10); return Number.isNaN(z) ? 1 : z < 0 ? -1 : 1 + z; };
+  const opaque = el => { const cs = getComputedStyle(el); return cs.backgroundImage !== 'none' || !/rgba\(.*,\s*0\)|transparent/.test(cs.backgroundColor); };
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!shown(el)) continue;
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    // 只量元素自己的文字（不算子元素），超出自己的可见范围才算截断
+    if (ownText(el) && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none')) {
+      const x1 = r.left + el.clientLeft + el.clientWidth, y1 = r.top + el.clientTop + el.clientHeight;
+      let w = 0, h = 0;
+      for (const n of el.childNodes) {
+        if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+        const range = document.createRange(); range.selectNodeContents(n);
+        for (const q of range.getClientRects()) { w = Math.max(w, q.right - x1); h = Math.max(h, q.bottom - y1); }
+      }
+      if (w >= MIN || h >= MIN) issues.push(`截断 ${label(el)}：文字超出${w >= MIN ? ` 右侧 ${Math.round(w)}px` : ''}${h >= MIN ? ` 下方 ${Math.round(h)}px` : ''}`);
+    }
+    const c = clipper(el);
+    if (c && meaningful(el)) { const side = cut(r, el, c); if (side) issues.push(`裁切 ${label(el)}：被 ${label(c)} 切掉 ${side}`); }
+    const o = shadowOut(cs);
+    if (!o) continue;
+    const sb = {left: r.left - o.l, right: r.right + o.r, top: r.top - o.t, bottom: r.bottom + o.b};
+    if (c) { const side = cut(sb, el, c); if (side) issues.push(`裁切 ${label(el)} 的阴影：被 ${label(c)} 切掉 ${side}`); }
+    const sibs = el.parentElement ? [...el.parentElement.children] : [], i = sibs.indexOf(el), me = layer(el);
+    for (const [j, sib] of sibs.entries()) {
+      if (sib === el || !shown(sib) || !opaque(sib)) continue;
+      const above = layer(sib) > me || (layer(sib) === me && j > i);
+      const q = sib.getBoundingClientRect();
+      const overlap = Math.min(sb.right, q.right) - Math.max(sb.left, q.left) >= MIN && Math.min(sb.bottom, q.bottom) - Math.max(sb.top, q.top) >= MIN;
+      if (above && overlap) { issues.push(`遮挡 ${label(el)} 的阴影：被后绘制的 ${label(sib)} 盖住`); break; }
+    }
+  }
+  return [...new Set(issues)].slice(0, 12);
+}
+
 /** 截当前状态：等字体，按页面真实内容高度截（不篡改内部 overflow，固定高度的聊天窗、弹窗照原样），关掉动画；截完恢复视口，流程可以接着走 */
 async function capture(page, out) {
   await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
+  const issues = await page.evaluate(layoutIssues).catch(() => []);
   const size = page.viewportSize();
   const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
   const grow = size && full > size.height;
   if (grow) { await page.setViewportSize({width: size.width, height: Math.min(full, 16000)}); await page.waitForTimeout(200); }
   await page.screenshot({path: out, animations: 'disabled'});
   if (grow) await page.setViewportSize(size);
-  return out;
+  return issues;
 }
 
 /** 清单：routes.json，或 routes.mjs / .js（export default {...}，步骤和 setup 可以写函数） */
@@ -338,9 +430,9 @@ export async function renderCheck({routes, project = '.', selected, report, getU
   // 流程中途截图：用设计稿帧 id 命名就和这一帧拼对照图
   const takeShot = async (page, name) => {
     const id = String(name).replace(/^.*[/\\]/, '').replace(/\.png$/i, ''), file = id.replace(':', '-') + '.png', out = join(shots, file);
-    await capture(page, out);
+    const issues = await capture(page, out);
     const frame = frameOf(id);
-    flowShots.push({id, page: out, frame, pair: frame ? await pairImage(browser, frame, out, join(work, 'pairs', file)) : null});
+    flowShots.push({id, page: out, frame, issues, pair: frame ? await pairImage(browser, frame, out, join(work, 'pairs', file)) : null});
     return out;
   };
   try {
@@ -383,8 +475,8 @@ export async function renderCheck({routes, project = '.', selected, report, getU
           await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))]));
           await page.waitForTimeout(300);
           for (const name of await page.evaluate(brokenImages)) broken.push(`${id} ${entry.url}：${name}`);
-          await capture(page, join(shots, file));
-          pageSlots[idx] = {id, page: join(shots, file), frame, pair: frame ? await pairImage(browser, frame, join(shots, file), join(work, 'pairs', file)) : null};
+          const issues = await capture(page, join(shots, file));
+          pageSlots[idx] = {id, page: join(shots, file), frame, issues, pair: frame ? await pairImage(browser, frame, join(shots, file), join(work, 'pairs', file)) : null};
         } catch (error) {
           errors.push(`${id} ${entry.url}：${stepInfo ? stepInfo + '失败' : '打不开'}（${error.message.split('\n')[0]}）`);
         } finally {
@@ -410,6 +502,12 @@ export async function renderCheck({routes, project = '.', selected, report, getU
     for (const e of errors.slice(0, 30)) console.log('  ✗ 报错 ' + e);
     for (const f of flows) console.log(`  ${f.failed ? '✗' : '✓'} 流程 ${f.name}${f.failed ? ' — ' + f.failed : ''}`);
     for (const w of widths.slice(0, 20)) console.log('  ✗ 窄屏 ' + w);
+    // 布局提示不算失败：设计稿可能本来就这样（比如有意用省略号），对照 pairs 判断要不要改
+    const hints = [...pages, ...flowShots].filter(p => p.issues?.length);
+    if (hints.length) {
+      console.log('\n布局提示（脚本查到，可能是设计稿本意，对照对照图判断）：');
+      for (const p of hints) for (const issue of p.issues) console.log(`  ${p.id}  ${issue}`);
+    }
     // 设计还原交给 AI：每个单元一张「设计稿帧 | 页面截图」左右对照图，打开一张就能对比
     console.log('\n对照图（左：设计稿帧，右：页面截图）：');
     for (const p of pages) console.log(`  ${p.id}  ${p.pair ?? p.page + '  (没有帧图：先运行 melonbuild preview)'}`);

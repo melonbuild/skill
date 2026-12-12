@@ -12,7 +12,7 @@ metadata:
 **Production quality applies to this change.** Code must work, stay maintainable, and follow the project's conventions:
 - **Existing production codebase / APIs**: Stay strict — do not invent un-drawn UI states or fake fields, leave clean callback/API hooks for missing flows, and skip asking whether it is a demo.
 - **Greenfield project with unclear goal (interactive only)**: Ask briefly upfront whether the user wants a standalone interactive demo (inferred UI details) or a strict production scaffold (stubs only).
-- **Unspecified controls**: Only wire behavior that is drawn in the design, present in the codebase, or an unambiguous native browser capability (e.g., file input). Wire real UI navigation for screens, modals, and forms that belong to a flow while keeping genuinely independent entry points as separate routes. For controls with no drawn destination or clear behavior, expose a clean callback hook and show a brief status notice (e.g., toast or alert) when triggered — never fabricate or mis-wire an unrelated action. List any un-drawn design gaps in the final summary.
+- **Interactions**: Wire each control the way the design as a whole implies (notes, flows, related frames, common UI conventions), without inventing UI it doesn't have. Only when nothing indicates what a control does, leave a callback and note it in the summary.
 
 Three hard rules:
 1. **Query the AST only through `MB`** — never read the raw AST file directly (it can be hundreds of KB).

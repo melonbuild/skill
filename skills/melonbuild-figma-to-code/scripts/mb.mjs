@@ -174,6 +174,22 @@ function attrLine(n,env,note){
   }
   return parts.join(' ');
 }
+// 连续重复的叶子行（同一模板的多个实例、同样的装饰节点）合并成一行 ×N，路径写成区间：省得读的人自己去过滤
+function collapseRuns(lines){
+  const indent=l=>l.match(/^ */)[0].length, path=l=>(l.match(/  \[([^\]]*)\]$/)||[])[1], key=l=>l.replace(/  \[[^\]]*\]$/,'');
+  const leaf=i=>!(i+1<lines.length&&indent(lines[i+1])>indent(lines[i]));
+  const out=[];
+  for(let i=0;i<lines.length;){
+    let j=i+1;
+    if(leaf(i))while(j<lines.length&&key(lines[j])===key(lines[i])&&indent(lines[j])===indent(lines[i])&&leaf(j))j++;
+    if(j-i<2){out.push(lines[i]);i++;continue;}
+    const a=path(lines[i]),b=path(lines[j-1]);
+    const span=a&&b?'  ['+a+' … '+b.split('/').pop()+']':'';
+    out.push(key(lines[i])+' ×'+(j-i)+span);
+    i=j;
+  }
+  return out;
+}
 function show(targets,maxDepth,expand){
   tagSemIds();
   const usedStyles=new Set(),usedTemplates=new Set(),shown=new Set(targets.filter(t=>t.root.__template).map(t=>t.root.__template));
@@ -220,14 +236,13 @@ function show(targets,maxDepth,expand){
       for(const v of [...Object.values(t.params||{}),...Object.values(t.variants||{}).flatMap(Object.values)])note(v);
       lines.unshift('template '+root.__template+' '+meta.join(' '));
     }
-    if(isRef(root)&&!expand)lines.push('  (instance of '+root.t+': show '+root.t+' for its body; use --expand for instance styles and layer names)');
     if(targets.length>1)console.log('=== '+spec);
-    console.log(lines.join('\n'));
+    console.log(collapseRuns(lines).join('\n'));
   }
   const pending=[...usedTemplates].filter(t=>!shown.has(t));
   if(pending.length){
     console.log('\nrefs: '+pending.map(t=>t+'(uses='+(T[t]?.uses??'?')+',nodes='+expandedSize(t)+(T[t]?.params?',params='+Object.keys(T[t].params).join('|'):'')+(T[t]?.variants?',variants='+Object.keys(T[t].variants).join('|'):'')+')').join(' '));
-    console.log('  (read several at once: show <ast> '+pending.slice(0,6).join(' ')+' — or --expand to inline them here)');
+    console.log('  (template bodies: show <ast> '+pending.slice(0,6).join(' ')+' in one call — or --expand to inline them here)');
   }
   if(usedStyles.size){
     console.log('\nstyles:');
