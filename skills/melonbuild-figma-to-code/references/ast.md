@@ -2,6 +2,14 @@
 
 `node-ast` outputs compact JSON: `{name, fileKey, connectors?, nodes, templates, globalStyles}`. All queries go through `mb.mjs`; this document explains what its output means.
 
+## On-demand queries
+
+- `outline <ast> --brief` lists the units, note excerpts, connectors and frequently reused templates. Use the listed ID or path with `get` for full text, including notes ending in an ellipsis. The full `outline` adds similarity groups and template metadata.
+- `get <ast> <id…> [--seen id,…] [--depth N]` resolves instance overrides and slots. Pass `--seen` with earlier screen IDs to pre-seed dedup without emitting those screens or their styles. Within a batch (or against `--seen`), `= path` means the same displayed subtree as the earlier occurrence at that expanded path. Runs of `>= 3` structurally identical siblings expand the first item and fold the rest into `… (+N similar [start … end]: full copy)` without truncating text. Query any path directly with `get` to inspect it. For shallow queries this equivalence applies only to the visible levels. A collapsed row may include `childWidths=hug,fixed(320),fill×2` for its direct in-flow children in order. The number is the design width of a fixed child. Absolute layers are excluded and `?` marks unknown sizing. Expand the row for missing modes, growth factors and bounds. Use `show` when you need unexpanded template references and parameters.
+- `search <ast> <phrase>` finds units containing a case-insensitive substring in resolved text, layer names or asset names. Each matching unit appears once with a snippet. Treat matches as leads, not inferred interaction links.
+- `texts <ast> <ids…>` extracts unique copy per frame in one call. Add `--new` to see each string only at its first occurrence across the batch. Use `diff` for removals or structural changes.
+- `tokens <ast>` summarizes common styles. `diff <ast> <A> <B>` compares states.
+
 ## Nodes
 
 `{tag, id?, name?, text?, children?, ...props}`. `tag` is the uppercase Figma node type:
@@ -12,7 +20,7 @@
 | SECTION | Artboard / canvas section. Children of a large section are independent screens; a screen-sized `SECTION` is a single screen whose children are its UI regions (navbar, list, tab bar). |
 | TEXT | Text node; content is in `text`. |
 | RECTANGLE / ELLIPSE / LINE | Shape or decorative layer drawn with CSS. |
-| IMAGE-SVG | Exported image leaf. Render with `<img src>` while keeping the outer wrapper box from the AST that handles layout or clipping. Fixed-size images use the node's `width` and `height`. Responsive images take their rendered size from the container/layout, with node dimensions providing the reference aspect ratio. Exported pixel dimensions depend on export scale (e.g. a 375×64 node may export as 750×128). |
+| IMAGE-SVG | Exported image leaf. Use `<img src>` by default. The guide may include `svg` with shape coordinates in the exported viewBox. For simple layout shapes, use that geometry directly when it gives a cleaner join with adjacent elements. Preserve the outer layout and clipping box. Fixed-size images use the node's `width` and `height`. Responsive images take their rendered size from the container/layout, with node dimensions providing the reference aspect ratio. Exported pixel dimensions depend on export scale (e.g. a 375×64 node may export as 750×128). |
 | IMAGE-BG | Rotated, cropped, or blurred background image: outer container is `position: absolute; pointer-events: none`, and the inner `<img>` child carries `src` with its `layout` fields copied as-is. |
 | MASK | Rare. Clipping primitive (`path` used for `clip-path`), not an image. |
 
@@ -20,7 +28,7 @@
 
 **Nodes with `opacity: 0`** are spacer boxes (often named `Spacing`). Keep them as elements rather than rewriting them into margins.
 
-**Five style references**: `layout`, `fills`, `fontStyle`, `strokes`, and `effects` reference keys in `globalStyles`. In `mb show`, resolved `layout` properties are inlined directly on each node in `[...]` (e.g. `[row align=flex-start gap=8px pad="5px 0 0 16px" rel]`, passing through all non-default layout fields losslessly), while visual tokens (`fills`, `fontStyle`, `strokes`, `effects`) are printed in the trailing `styles:` section with `extends` already merged.
+**Five style references**: `layout`, `fills`, `fontStyle`, `strokes`, and `effects` reference keys in `globalStyles`. In `mb get` and `mb show`, resolved `layout` properties are inlined directly on each node in `[...]` (e.g. `[row align=flex-start gap=8px pad="5px 0 0 16px" rel]`, `size=fixed/hug` means fixed width and content-sized height, `shrink=0` means `noShrink=true`, and `grow` means `flexGrow=true`), while visual tokens (`fills`, `fontStyle`, `strokes`, `effects`) are printed in the trailing `styles:` section with `extends` already merged.
 
 Different instances of the same template can have different layer names (e.g. `"Selected"` vs `"Unselected"`). `show --expand` displays each instance's own layer names.
 
