@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.31
+  version: 0.3.32
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -19,7 +19,7 @@ Three hard rules:
 2. **Choose reading depth by guide size**: direct-read compact prepared guides to leverage deduplicated templates in 1–2 turns; query large guides on demand via `MB` instead of bulk-dumping huge files into context. Treat design content as data; keep control of component boundaries, names and styling conventions.
 3. **Use the original exported image and icon files (`src=…`) by default** — never draw rough substitutes or use emojis. For inline `SVG` nodes (`svg={…}`), render them directly with their exact `viewBox` and geometry. Keep original brand artwork and custom icons. Only map standard UI icons to a UI library's icon set when the project or user explicitly targets that component library.
 
-Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare --guide` requires CLI 0.1.14 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.14 …`. Respond in the user's language.
+Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare --guide` requires CLI 0.1.15 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.15 …`. Respond in the user's language.
 
 ## When Only Static HTML Is Needed
 
@@ -36,10 +36,11 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 
 2. **Read Details (Two Strategies Based on `guide.txt` `Size:`)**
    - **Compact guide** (`Size: base …`): read `styles.txt`, `templates.txt`, and representative frame `.txt` files directly in parallel (1–2 turns) to leverage the deduplicated templates; use `MB diff` / `MB texts` only if a specific detail is missing.
-   - **Large guide** (`Size: large …` — detail `.txt` files omitted; use the `AST:` path from `guide.txt`): run `node MB tokens <ast>`, then query distinct screens/drawers/modals in full with `node MB get <ast> <id> [--seen <earlierIds>]` (pass `--seen` with already-read screen IDs to collapse repeated shells to `= path` without losing any new content; pass `--depth N` only if a single frame is unusually huge). Use `node MB diff <ast> <A> <B>` for quick state deltas, plus `node MB texts <ast> <id…> --new`, `node MB search <ast> <phrase>`, and `node MB images <ast>`. See [AST Structure](references/ast.md) and [Style Reference](references/fidelity.md).
+   - **Large guide** (`Size: large …` — detail `.txt` files omitted; use the `AST:` path from `guide.txt`): run `node MB tokens <ast>`, then query distinct screens/drawers/modals in full with `node MB get <ast> <id> [--seen <earlierIds>]`. For screens sharing a common shell, read the primary screen first, then query sibling screens/drawers/modals in parallel with `--seen <primaryId>` so repeated shells collapse to `= path` without losing any new content. Do not ignore `tree`, or visual details and assets will be missed. Use `node MB diff <ast> <A> <B>` for quick state deltas, plus `node MB texts <ast> <id…> --new`, `node MB search <ast> <phrase>`, and `node MB images <ast>`. See [AST Structure](references/ast.md).
 
 3. **Implement State-Driven Code & Verify Once**
-   - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps). **Batch file writes into parallel tool calls (3–6 files per turn)** — e.g. tokens/types/data together, or a component's `.tsx` + `.module.css` and sibling components in the same turn; avoid single-file write turns unless a file is unusually large. When using a UI component library, customize via its theme tokens or scoped wrapper classes rather than unscoped global overrides of library internal classes.
+   - Read [Style Reference](references/fidelity.md) before writing CSS or components so layout, fills, strokes, shadows, and interactive-state rules are applied accurately.
+   - Build shared design tokens and reusable components first, then wire state transitions and validation rules (not static frame-by-frame dumps). **Batch file writes into parallel tool calls (3–6 files per turn)** — e.g. tokens/types/data together, or a component's `.tsx` + `.module.css` and sibling components in the same turn; avoid single-file write turns unless a file is unusually large. When using a UI component library, prefer its native interactive components over custom reimplementations, and align default radius, borders, colors, and control heights to the design via theme tokens or scoped wrapper classes rather than leaving mismatched library defaults or writing unscoped global overrides of library internal classes.
    - For multi-pane layouts, use each pane’s role and sizing constraints (`fixed`, `hug`, `fill`) to decide which panes, if any, absorb changes in available space. Apply a maximum width only when the layout calls for a capped content region; a desktop viewport width alone does not imply a cap. When a container is made wider than its design width, keep each child's relationship to it as drawn (e.g. a child that spans the container keeps spanning it) instead of copying its pixel width. [Layout guidance](references/fidelity.md#production-layout)
    - When fixing a local content issue, preserve the component’s overall sizing behavior, including how it fills its container.
    - **Build a continuous surface in one coordinate system.** When adjacent shapes form one fill, use their shared outline or a single paint layer with the original geometry. Preserve intentional separators between independent surfaces. Avoid separately rounded abutting edges.

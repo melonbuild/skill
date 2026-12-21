@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -182,4 +182,73 @@ test('get folds >=3 isomorphic siblings losslessly without truncating long copy'
   const three=execFileSync(process.execPath,[mb,'get',file,'1:2'],{encoding:'utf8'});
   assert.match(three,/⟨First⟩/);
   assert.match(three,new RegExp(`\\+2 similar \\[1:2/1 … 2\\]: Second / ${longText} ×2`));
+});
+
+test('get surfaces backgroundImage fill filenames inline on nodes without hiding them behind F* IDs',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'mb-imgfill-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,'ast.json');
+  const ast={
+    nodes:[{
+      id:'1:1',tag:'FRAME',name:'Card',children:[
+        {tag:'RECTANGLE',fills:'F_IMG',width:240,height:120},
+        {tag:'RECTANGLE',fills:'F_LAYERS',width:240,height:120},
+        {tag:'RECTANGLE',fills:'F_SOLID',width:240,height:120}
+      ]
+    }],
+    templates:{},
+    globalStyles:{
+      F_IMG:{opacity:0.25,backgroundImage:'url("../../assets/%E6%8A%A5%E8%A1%A8-6c0e.png")',backgroundSize:'cover'},
+      F_LAYERS:[{gradient:'linear-gradient(180deg,#fff,#eef)'},{backgroundImage:'url("./assets/hero-bg.jpg")'}],
+      F_SOLID:['#ffffff']
+    }
+  };
+  writeFileSync(file,JSON.stringify(ast));
+  const out=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8'});
+  assert.match(out,/fills=F_IMG\(img:报表-6c0e\.png\)/);
+  assert.match(out,/fills=F_LAYERS\(img:hero-bg\.jpg\)/);
+  assert.match(out,/fills=F_SOLID\s+240x120/);
+  assert.match(out,/F_IMG \{/);
+});
+
+test('get spills oversized output to slices/*.txt with line ranges and image summary',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'mb-spill-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,'ast.json');
+  const children=Array.from({length:160},(_,i)=>({
+    tag:'FRAME',name:`Section ${i}`,fills:'F_BG',width:300+i,height:40,
+    children:[{tag:'TEXT',text:`Row ${i} unique payload ${'x'.repeat(240)}`}]
+  }));
+  const ast={
+    nodes:[{id:'1:1',tag:'FRAME',name:'HugeScreen',children}],
+    templates:{},
+    globalStyles:{F_BG:{backgroundImage:'url("./assets/banner.png")'}}
+  };
+  writeFileSync(file,JSON.stringify(ast));
+  const cleanEnv={...process.env};
+  for(const k of ['MB_INLINE_LIMIT','BASH_MAX_OUTPUT_LENGTH','CODEX_THREAD_ID','CODEX_SANDBOX','CURSOR_AGENT','CURSOR_TRACE_ID','CLAUDECODE','GEMINI_CLI','ANTIGRAVITY_AGENT','OPENCODE'])delete cleanEnv[k];
+  const out=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8',env:cleanEnv});
+  assert.match(out,/exceeds 27 KB inline limit — saved in full to:/);
+  assert.match(out,/L1-L\d+\s+tree/);
+  assert.match(out,/styles \/ metadata/);
+  assert.match(out,/Images referenced \(1\): banner\.png/);
+  const savedPath=out.match(/^\s+(\S+slices\S+\.txt)$/m)?.[1];
+  assert.ok(savedPath&&existsSync(savedPath));
+  const saved=readFileSync(savedPath,'utf8');
+  assert.match(saved,/Section 0/);
+  assert.match(saved,/Section 159/);
+  assert.match(saved,/F_BG \{/);
+  const inlineOut=execFileSync(process.execPath,[mb,'get',file,'1:1','--inline'],{encoding:'utf8',env:cleanEnv});
+  assert.equal(inlineOut,saved);
+  // Priority: MB_INLINE_LIMIT > BASH_MAX_OUTPUT_LENGTH > agent preset > 27 KB default
+  const envOverrideOut=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8',env:{...cleanEnv,MB_INLINE_LIMIT:'12k',BASH_MAX_OUTPUT_LENGTH:'60000'}});
+  assert.match(envOverrideOut,/exceeds 12 KB inline limit/);
+  const bashEnvOut=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8',env:{...cleanEnv,BASH_MAX_OUTPUT_LENGTH:'30000',ANTIGRAVITY_AGENT:'1'}});
+  assert.match(bashEnvOut,/exceeds 26 KB inline limit/);
+  const agyOut=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8',env:{...cleanEnv,ANTIGRAVITY_AGENT:'1'}});
+  assert.match(agyOut,/exceeds 9 KB inline limit/);
+  const codexOut=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8',env:{...cleanEnv,CODEX_THREAD_ID:'t1'}});
+  assert.match(codexOut,/exceeds 25 KB inline limit/);
+  const disabledOut=execFileSync(process.execPath,[mb,'get',file,'1:1'],{encoding:'utf8',env:{...cleanEnv,MB_INLINE_LIMIT:'0'}});
+  assert.equal(disabledOut,saved);
 });
