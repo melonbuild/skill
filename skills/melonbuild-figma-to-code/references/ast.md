@@ -24,7 +24,7 @@
 | IMAGE-BG | Rotated, cropped, or blurred background image: outer container is `position: absolute; pointer-events: none`, and the inner `<img>` child carries `src` with its `layout` fields copied as-is. |
 | MASK | Rare. Clipping primitive (`path` used for `clip-path`), not an image. |
 
-**Inline node properties** (instance-level): `width`, `height`, `borderRadius`, `inset`, `locationRelativeToParent{x,y}` (`left`/`top` for absolute positioning), `marginLeft` / `marginTop` / `marginRight` / `marginBottom` (in-flow offsets or uneven spacing — emit as CSS `margin`), `opacity`, `rotate`, `matrix`, `strokeFit`, `scrollTop` / `scrollLeft`, `src`, `canvasXY` (canvas coordinates, only for laying out a full artboard; when a node is content-sized without explicit `width`/`height`, `canvasXY` also carries its design dimensions for determining screen width).
+**Inline node properties** (instance-level): `width`, `height`, `borderRadius`, `textRuns` (segments of a text that differ from its `fontStyle`), `inset`, `locationRelativeToParent{x,y}` (`left`/`top` for absolute positioning), `marginLeft` / `marginTop` / `marginRight` / `marginBottom` (in-flow offsets or uneven spacing — emit as CSS `margin`), `opacity`, `rotate`, `matrix`, `strokeFit`, `scrollTop` / `scrollLeft`, `src`, `canvasXY` (canvas coordinates, only for laying out a full artboard; when a node is content-sized without explicit `width`/`height`, `canvasXY` also carries its design dimensions for determining screen width).
 
 **Nodes with `opacity: 0`** are spacer boxes (often named `Spacing`). Keep them as elements rather than rewriting them into margins.
 

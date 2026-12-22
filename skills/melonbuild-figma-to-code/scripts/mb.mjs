@@ -399,6 +399,8 @@ function show(targets,maxDepth,expand,compact=false,seenTargets=[],inline=false)
   if(usedStyles.size){
     writeOut('\nstyles:');
     for(const k of [...usedStyles].sort())writeOut(k+' '+shortJSON(style(k)));
+    const names=tokenNames(outLines.join('\n'));
+    if(names.length){writeOut('\ntoken names (value = designer style name; text is size/line-height weight):');names.forEach(l=>writeOut(l));}
   }
   const targetIds=new Set();
   for(const {spec,root} of targets){
@@ -794,6 +796,16 @@ function outline(){
   }
 }
 
+// 设计师给样式起的名字，只列给定文本里出现过的值
+function tokenNames(text){
+  const {colors={},text:fonts={},shadows={}}=ast.designTokens||{};
+  return [
+    ...Object.entries(colors).filter(([v])=>text.includes(v)),
+    ...Object.entries(fonts).filter(([v])=>text.includes('"size":'+parseFloat(v))),
+    ...Object.entries(shadows).filter(([v])=>text.includes(v)),
+  ].map(([v,name])=>v+' = '+name);
+}
+
 // ---------- tokens ----------
 function tokens(){
   // 报告设计稿中实际出现的帧宽分布，不做硬编码倍率猜测
@@ -822,6 +834,8 @@ function tokens(){
     const top=[...t].sort((a,b)=>b[1]-a[1]).slice(0,cat==='effect'||cat==='gradient'?8:20);
     console.log(cat+': '+top.map(([k,c])=>short(k,cat==='effect'||cat==='gradient'?90:48)+' ×'+c).join(' ; '));
   }
+  const names=Object.values(ast.designTokens||{}).flatMap(t=>Object.entries(t));
+  if(names.length)console.log('token names (value = designer style name):\n'+names.map(([v,n])=>'  '+v+' = '+n).join('\n'));
 }
 
 // ---------- diff ----------
@@ -972,7 +986,7 @@ function subset(specs,out){
   const connectors=(ast.connectors??[]).filter(c=>ids.has(String(c.from).split('/')[0])||ids.has(String(c.to).split('/')[0]));
   const annotations=(ast.annotations??[]).filter(a=>ids.has(String(a.node).split('/')[0]));
   const interactions=(ast.interactions??[]).filter(i=>ids.has(String(i.from).split('/')[0])||(i.to&&ids.has(String(i.to).split('/')[0])));
-  const result={name:ast.name,fileKey:ast.fileKey,...(connectors.length?{connectors}:{}),...(annotations.length?{annotations}:{}),...(interactions.length?{interactions}:{}),...(ast.semantics?{semantics:ast.semantics}:{}),nodes:units,templates,globalStyles};
+  const result={name:ast.name,fileKey:ast.fileKey,...(connectors.length?{connectors}:{}),...(annotations.length?{annotations}:{}),...(interactions.length?{interactions}:{}),...(ast.semantics?{semantics:ast.semantics}:{}),nodes:units,templates,globalStyles,...(ast.designTokens?{designTokens:ast.designTokens}:{})};
   writeFileSync(out,JSON.stringify(result));
   const remote=new Set(JSON.stringify(result).match(/https:\/\/[^"\\)]+/g)??[]);
   console.log(`subset: ${units.length} units, ${used.size}/${Object.keys(T).length} templates, ${keys.size}/${Object.keys(G).length} styles, ${remote.size} image links → ${out}`);

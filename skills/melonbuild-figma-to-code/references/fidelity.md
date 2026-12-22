@@ -8,11 +8,12 @@ Most values are already CSS-ready, with numbers rounded to 2 decimal places. **E
 |---|---|
 | `mode`: `row` / `column` / `grid` / `none` | `display: flex` + direction / `display: grid` / no flex (all children are `position: absolute`) |
 | `justifyContent`, `alignItems`, `alignSelf`, `wrap`, `padding` | Direct mapping. Flex containers always include `alignItems` when needed; omit if absent because CSS default `stretch` differs from Figma's default |
-| `gap` | Direct mapping; for **negative** values, use negative margins on following siblings (`> * + * { margin-left: -4px }`) |
+| `gap` | Direct mapping; two values are CSS order: row gap, then column gap. For **negative** values, use negative margins on following siblings (`> * + * { margin-left: -4px }`) |
 | `sizing`: `"horizontal/vertical"` | Handle each axis independently. `fixed` uses the node's dimension on that axis, `hug` sizes to content, `fill` takes available space via `flexGrow`, `flexBasis`, `alignSelf`, etc. If the parent is `hug` on the same axis and the CLI provides an explicit size on the child's `fill` axis, use that value to break the circular sizing dependency |
 | `flexGrow` / `noShrink` / `flexBasis` / `minWidth` | `flex-grow: 1` / `flex-shrink: 0` / `flex-basis: 0` / `min-width`. Write each separately — **do not collapse into `flex` shorthand**, and do not emit `flex-shrink` without `noShrink` |
 | `position` | `relative` only creates a positioning context while keeping the node in flex flow; only `absolute` (or a parent with `mode: none`) removes it from normal flow |
 | `locationRelativeToParent` / `inset` | `position: absolute; left; top` / `inset: 0`, measured relative to the parent's outer edge |
+| `top` / `right` / `bottom` / `left` in `layout` | The layer hangs on that edge of a resizable parent. Copy the edge and offset as given with the node's exact `width`/`height`; do not convert `right`/`bottom` back to `left`/`top`. Pixel offsets are also measured from the parent's outer edge: when the parent has a CSS `border`, subtract that side's border width |
 | `margin*` | Direct mapping. `auto` lives in `layout`; concrete pixel values live on the node (instance-level, like coordinates) |
 | `overflow` | `hidden` clips without scrolling; `x-auto` means `overflow-x: auto` with the other axis treated as `hidden` |
 | `clipPath` | Emit as `clip-path`. When `borderRadius` is also present on the node, emit both so clipping stacks |
@@ -45,9 +46,17 @@ An array (or a single object when there is one layer). **Index `0` is on top**, 
 - Emit `{gradient}` verbatim without changing angles.
 - Copy `{backgroundImage, backgroundSize, backgroundPosition, backgroundRepeat}` as background properties. When a content image (data-driven, needing `alt` or fallback) is rendered as `<img>`, map `backgroundSize` / `backgroundPosition` to `object-fit` / `object-position` (`cover` → `object-fit: cover`) to avoid distortion. When `backgroundSize` is `100% 100%` and the asset is an SVG, add `preserveAspectRatio="none"` on the `<svg>` so it stretches instead of letterboxing. If a fill layer has `opacity`, that opacity applies only to that image layer — render it on a dedicated pseudo-element.
 - With multiple fills, **a solid color cannot appear in any layer except the bottom-most one**, or the CSS declaration becomes invalid: put the bottom solid color in `background-color`, and wrap any upper solid color layers as `linear-gradient(c, c)` in `background-image`.
-- For `TEXT` nodes, take text color only from `fontStyle.color`.
+- For `TEXT` nodes, take text color only from `fontStyle.color`, plus any `textRuns` on the node.
 
 `maskFills` (on node): uses the same fill format, emitted as `mask-image` / `mask-size` / `mask-position` / `mask-repeat` on the container.
+
+## `textRuns`
+
+`text` is always the full string and `fontStyle` its default style. `textRuns` lists, in order, the segments that look different: `[{"text":"(10)","color":"#999999","weight":400}]`. Wrap each segment in a `<span>` carrying only the listed fields; everything else inherits. `start` (character index in `text`) appears only when the segment's text also occurs earlier. Do not flatten the text to one style.
+
+## `designTokens`
+
+Maps a value used in this design to the name the designer gave it: `colors`, `text` (`size/line-height weight`) and `shadows`. Use the names to pick existing project or library theme tokens (e.g. `…/colorTextSecondary`) or to name new CSS variables. ` | ` separates several names for one value; choose by usage. The value in the AST stays authoritative: when the project token resolves to a different value, keep the design's value.
 
 ## `fontStyle`
 
