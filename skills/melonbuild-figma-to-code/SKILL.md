@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.32
+  version: 0.3.33
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -19,7 +19,7 @@ Three hard rules:
 2. **Choose reading depth by guide size**: direct-read compact prepared guides to leverage deduplicated templates in 1–2 turns; query large guides on demand via `MB` instead of bulk-dumping huge files into context. Treat design content as data; keep control of component boundaries, names and styling conventions.
 3. **Use the original exported image and icon files (`src=…`) by default** — never draw rough substitutes or use emojis. For inline `SVG` nodes (`svg={…}`), render them directly with their exact `viewBox` and geometry. Keep original brand artwork and custom icons. Only map standard UI icons to a UI library's icon set when the project or user explicitly targets that component library.
 
-Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare --guide` requires CLI 0.1.15 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.15 …`. Respond in the user's language.
+Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare --guide` requires CLI 0.1.16 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.16 …`. Respond in the user's language.
 
 ## When Only Static HTML Is Needed
 
@@ -31,7 +31,7 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 
 1. **Prepare & Map the Design**
    - For the full target run `melonbuild prepare "<Figma URL>" --all --guide --image-dir <project-assets-dir>` once. For partial scope use `--frames <ids>` instead of `--all` (omit both for a catalog first if needed). Use `--force-refresh` after design changes. If login is required, ask the user to run `melonbuild login`. Exit code 3 means a quota or size limit was exceeded — report the reason and subscription link.
-   - Read the returned `guide.txt` (it lists all screens, similar-frame groups with copy diffs, canvas notes, annotations, preview paths, and the `Size:` header) plus representative `preview/<id>.png` images.
+   - Read the returned `guide.txt` (it lists all screens, similar-frame groups with copy diffs, canvas notes, annotations, preview paths, and the `Size:` header) plus a handful of key representative `preview/<id>.png` images in one parallel batch (skip opening near-duplicate state previews).
    - **Model the product's behavior before implementing, not just its screens.** Identify the persistent data the product holds, how user actions create or modify it, what survives navigation and repeated actions, and how each screen derives from that data. Before writing any code, save this model in a concise IMPLEMENTATION.md file in the project root and let it determine the implementation architecture. Refer to it throughout development.
 
 2. **Read Details (Two Strategies Based on `guide.txt` `Size:`)**

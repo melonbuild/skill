@@ -18,7 +18,7 @@ Most values are already CSS-ready, with numbers rounded to 2 decimal places. **E
 | `clipPath` | Emit as `clip-path`. When `borderRadius` is also present on the node, emit both so clipping stacks |
 | `scrollTop` / `scrollLeft` (on node) | Set initial scroll offset in JS after render — do not simulate with negative `top` |
 | `zIndex: -1` + parent `isolation: isolate` | Pushes a background layer behind siblings; both properties must be paired |
-| `pointerEvents: none` | Decorative layer that does not intercept clicks |
+| `pointerEvents: none` | Decorative layer that does not intercept clicks; keep its exact `width`/`height` |
 | `gridTemplate*` / `gridRow` / `gridColumn` | Pass through directly |
 
 For containers you render directly, preserve the layout mode so spacing and alignment work. For library components, apply the outer sizing constraints at the component boundary and keep the internal layout when it already satisfies them.
