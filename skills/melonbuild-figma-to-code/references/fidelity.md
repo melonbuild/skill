@@ -37,6 +37,7 @@ For containers you render directly, preserve the layout mode so spacing and alig
 - **Convert page-level absolute positioning to normal flow**: For sections placed by coordinates under the screen root, convert them to top-to-bottom document flow. Render repeated cards and list rows with `.map()` and `gap` (computed from adjacent coordinate deltas minus item height/width), and use `sticky` or `fixed` for top/bottom bars. The layout must stay intact when text grows or list counts change.
 - **Mobile touch ergonomics**: For mobile or responsive views, eliminate native browser tap quirks without altering visual specs — apply `touch-action: manipulation` on interactive controls (removes the 300ms double-tap delay), `-webkit-tap-highlight-color: transparent` (removes the native blue/gray tap flash; pair with intentional `:active` feedback), and `env(safe-area-inset-bottom)` padding on fixed/sticky bottom bars so real devices clear the home indicator.
 - **Interactive state layering & specificity**: Keep selected/active selectors at least as specific as `:hover` (e.g. `.item.is-selected, .item.is-selectable.is-selected:hover`) so hover never strips a combined `box-shadow` stroke/highlight; elevate hovered or selected items with `z-index` so their outer shadows are not occluded by following siblings.
+- Watch for double borders on text fields with an embedded icon or button, especially on focus.
 
 ## `fills`
 
