@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code skill. Convert single components, large Figma files, or full multi-screen canvases into high-fidelity UI and interactive production apps. Use when implementing or updating components, pages, flows, or interactive apps from Figma. Figma 转代码 Skill：支持单个组件、大稿与整张画布，高还原生成生产级代码与可交互应用，适用于按 Figma 设计稿实现或修改组件、页面与多页流程。
 metadata:
-  version: 0.3.35
+  version: 0.3.36
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -20,7 +20,7 @@ Four hard rules:
 3. **Use the original exported image and icon files (`src=…`) as-is** — never draw rough substitutes, use emojis, or replace exported design icons with a UI library's icon set. For inline `SVG` nodes (`svg={…}`), render them directly with their exact `viewBox` and geometry. Only rely on a UI library's built-in icons where the design does not export an icon file (e.g. native Select/Modal/Table controls).
 4. **Do not read `references/check.md` upfront.** Read it in the same turn as the production build, right before verification.
 
-Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare --guide` requires CLI 0.1.17 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.17 …`. Respond in the user's language.
+Below, `MB` refers to `<skill-dir>/scripts/mb.mjs`. `prepare --guide` requires CLI 0.1.18 or later. If a compatible version is not installed locally, use `npx -y @melonbuild/cli@^0.1.18 …`. Respond in the user's language.
 
 ## When Only Static HTML Is Needed
 
