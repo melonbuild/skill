@@ -25,7 +25,7 @@ const USAGE=`mb.mjs <command> <ast.json> [args]
   diff     <ast> <idA> <idB>           what changes from A to B (state merging)
   texts    <ast> [id...] [--new]       unique copy per unit; --new only shows first occurrences across units
   check    <ast> --routes <routes.json|routes.mjs> [--unit id,...] [--flow name,...] [--report <file>]
-                                       deterministic only: broken images, page errors, the routes file's flows
+                                       deterministic only: page errors, the routes file's flows
                                        (interaction steps) and widths (overflow); screenshots each unit next to
                                        its preview frame for you to compare with the design
   images   <ast> [id...] [--sheet <png>]  node → image file; --sheet also saves one picture of all those images
@@ -388,19 +388,28 @@ function show(targets,maxDepth,expand,compact=false,seenTargets=[],inline=false)
       for(const l of output)writeOut(l);
     }
   };
-  if(compact&&seenTargets.length){trackStyles=false;runList(seenTargets,false);trackStyles=true;}
+  const seenStyles=new Set();
+  if(compact&&seenTargets.length){
+    runList(seenTargets,false);
+    for(const k of usedStyles)seenStyles.add(k);
+    usedStyles.clear();
+  }
   runList(targets,true);
+  let omittedStyles=0;
+  for(const k of seenStyles)if(usedStyles.delete(k))omittedStyles++;
   const pending=[...usedTemplates].filter(t=>!shown.has(t));
   if(pending.length){
     writeOut('\nrefs: '+pending.map(t=>t+'(uses='+(T[t]?.uses??'?')+',nodes='+expandedSize(t)+(T[t]?.params?',params='+Object.keys(T[t].params).join('|'):'')+(T[t]?.variants?',variants='+Object.keys(T[t].variants).join('|'):'')+')').join(' '));
     writeOut('  (template bodies: show <ast> '+pending.slice(0,6).join(' ')+' in one call — or --expand to inline them here)');
   }
-  const stylesStartLine=usedStyles.size?outLines.length+2:0;
+  const stylesStartLine=(usedStyles.size||omittedStyles)?outLines.length+2:0;
   if(usedStyles.size){
-    writeOut('\nstyles:');
+    writeOut(omittedStyles?'\nstyles (omitting defs already in --seen):':'\nstyles:');
     for(const k of [...usedStyles].sort())writeOut(k+' '+shortJSON(style(k)));
     const names=tokenNames(outLines.join('\n'));
     if(names.length){writeOut('\ntoken names (value = designer style name; text is size/line-height weight):');names.forEach(l=>writeOut(l));}
+  }else if(omittedStyles){
+    writeOut('\nstyles: (all already in --seen)');
   }
   const targetIds=new Set();
   for(const {spec,root} of targets){
@@ -912,13 +921,15 @@ async function check() {
   while (rest.includes('--unit')) selected.push(...opt('--unit').split(',').map(s => s.trim()).filter(Boolean));
   const flowNames = [];
   while (rest.includes('--flow')) flowNames.push(...opt('--flow').split(',').map(s => s.trim()).filter(Boolean));
-  if (selected.length && flowNames.length) throw new Error('--unit 和 --flow 一次只用一个');
+  // 并发由脚本决定；这个参数只留给我们排查问题，不写进帮助
+  const pagesArg = opt('--concurrency'), concurrency = pagesArg == null ? undefined : Number(pagesArg);
+  if (concurrency !== undefined && !(Number.isInteger(concurrency) && concurrency >= 1)) throw new Error('--concurrency 要写正整数');
   if (rest.length) throw new Error('unexpected check argument: ' + rest[0]);
   return renderCheck({
-    routes, project, selected, flowNames, report,
+    routes, project, selected, flowNames, concurrency, report,
     getUnit: id => expandTree(locate(id,true), T),
-    // prepare 把帧图放在 AST 所在目录的上一级 preview/（与 frames[].preview 一致），方便直接列出对照参考路径
-    previews: join(resolve(file), '..', '..', 'preview'),
+    // prepare 把帧图放在 AST 所在目录的上一级 preview/（与 frames[].preview 一致）；AST 可能是工作目录里的软链接，按真实位置找
+    previews: join(realpathSync(file), '..', '..', 'preview'),
   });
 }
 

@@ -138,26 +138,28 @@ test('shallow rows keep axis modes through variants, overrides and absolute laye
   assert.doesNotMatch(full,/childWidths/);
 });
 
-test('get --seen collapses subtrees already read in earlier screens without leaking their styles',t=>{
+test('get --seen collapses subtrees already read in earlier screens and omits already-seen styles',t=>{
   const dir=mkdtempSync(join(tmpdir(),'mb-seen-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=join(dir,'ast.json');
   const shell={tag:'FRAME',name:'Sidebar',fills:'F_SHELL',children:[{tag:'TEXT',text:'Nav A'},{tag:'TEXT',text:'Nav B'}]};
   const ast={
     nodes:[
-      {id:'1:1',tag:'FRAME',name:'Screen 1',children:[shell,{tag:'TEXT',text:'Only 1',fills:'F_ONE'}]},
-      {id:'1:2',tag:'FRAME',name:'Screen 2',children:[shell,{tag:'TEXT',text:'Only 2',fills:'F_TWO'}]}
+      {id:'1:1',tag:'FRAME',name:'Screen 1',children:[shell,{tag:'TEXT',text:'Only 1',fills:'F_ONE'},{tag:'TEXT',text:'Shared 1',fills:'F_SHARED'}]},
+      {id:'1:2',tag:'FRAME',name:'Screen 2',children:[shell,{tag:'TEXT',text:'Only 2',fills:'F_TWO'},{tag:'TEXT',text:'Shared 2',fills:'F_SHARED'}]}
     ],
     templates:{},
-    globalStyles:{F_SHELL:['#eee'],F_ONE:['#111'],F_TWO:['#222']}
+    globalStyles:{F_SHELL:['#eee'],F_ONE:['#111'],F_TWO:['#222'],F_SHARED:['#333']}
   };
   writeFileSync(file,JSON.stringify(ast));
   const out=execFileSync(process.execPath,[mb,'get',file,'1:2','--seen','1:1'],{encoding:'utf8'});
   assert.match(out,/= 1:1\/0/);
   assert.match(out,/Only 2/);
+  assert.match(out,/Shared 2/);
   assert.doesNotMatch(out,/Nav A/);
   assert.doesNotMatch(out,/F_ONE/);
-  assert.match(out,/F_TWO/);
+  assert.doesNotMatch(out,/\nF_SHARED /);
+  assert.match(out,/\nF_TWO /);
 });
 
 test('get folds >=3 isomorphic siblings losslessly without truncating long copy',t=>{
