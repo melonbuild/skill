@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        node: ['20', '22', '24']
+        node: ['20', '24']   # lowest and highest supported
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -27,10 +27,23 @@ jobs:
           package-manager-cache: false
       - run: npm test
 
+  # The Skill tells agents to run `npx @melonbuild/cli@<range>`; never release it before that CLI is on npm.
+  cli-available:
+    name: Required CLI is on npm
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Wait for the CLI version required by SKILL.md
+        run: bash .github/scripts/wait-for-cli.sh
+
   publish:
     name: Publish to npm
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, cli-available]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -57,7 +70,7 @@ jobs:
   publish-clawhub:
     name: Publish to ClawHub
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, cli-available]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -101,7 +114,7 @@ jobs:
   publish-modelscope:
     name: Publish skill to ModelScope
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [test, cli-available]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
