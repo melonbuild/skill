@@ -1,7 +1,7 @@
 {
   "name": "@melonbuild/create",
-  "version": "0.3.36",
-  "description": "Install the MelonBuild Skill into every AI coding agent on your computer: npm init @melonbuild",
+  "version": "0.3.37",
+  "description": "Install the MelonBuild Figma-to-code CLI toolchain & Skill for AI coding agents — ultra-high fidelity from single components to 100+ screen canvases (npm init @melonbuild)",
   "type": "module",
   "bin": {
     "create": "bin/create.mjs"
