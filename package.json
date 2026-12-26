@@ -1,6 +1,6 @@
 {
   "name": "@melonbuild/create",
-  "version": "0.3.37",
+  "version": "0.3.38",
   "description": "Install the MelonBuild Figma-to-code CLI toolchain & Skill for AI coding agents — ultra-high fidelity from single components to 100+ screen canvases (npm init @melonbuild)",
   "type": "module",
   "bin": {

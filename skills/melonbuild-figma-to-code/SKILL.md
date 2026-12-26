@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code CLI toolchain and skill for AI coding agents. Compiles Figma designs into structured AST and raw assets for ultra-high-fidelity, production-ready frontend code—from single components to 100+ screen, multi-hundred-MB canvases. Use when implementing or updating components, pages, flows, or interactive apps from Figma. 面向 AI 编程工具的自研 Figma 转代码 CLI 工具链与 Skill：将设计稿编译为结构化 AST 与原始素材，从单个组件到上百屏、数百 MB 的大型画布均保持超高还原度，直接生成可上线的前端代码与可交互应用。
 metadata:
-  version: 0.3.37
+  version: 0.3.38
 ---
 
 # MelonBuild: Implement Figma Designs on Demand

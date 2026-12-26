@@ -145,9 +145,14 @@ jobs:
             -F "file=@/tmp/modelscope-skill.zip" \
             -F "type=skill")"
           file_id="$(node -e "const r = JSON.parse(process.argv[1]); if (!r.success || !r.data?.id) { console.error(r); process.exit(1); } console.log(r.data.id);" "$upload_resp")"
+          patch_payload="$(node -e 'console.log(JSON.stringify({
+            skill_file: process.argv[1],
+            display_name: "MelonBuild — Figma 转代码 CLI 工具链",
+            description: "自研 Figma 转代码 CLI 工具链：从单个组件到上百屏、几百 MB 的超大型设计稿，超高还原度生成可上线的前端代码与可交互应用，适配 Claude Code、Codex、Cursor、Trae、Qoder 等主流 AI 编程工具。"
+          }))' "$file_id")"
           patch_resp="$(curl -sSf -X PATCH "https://modelscope.cn/openapi/v1/skills/undefineda/melonbuild/settings" \
             -H "Authorization: Bearer $MODELSCOPE_TOKEN" \
             -H "Content-Type: application/json" \
-            -d "{\"skill_file\":\"$file_id\"}")"
+            -d "$patch_payload")"
           node -e "const r = JSON.parse(process.argv[1]); if (!r.success) { console.error(r); process.exit(1); }" "$patch_resp"
           echo "Published v$version to ModelScope (undefineda/melonbuild)"
