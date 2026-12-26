@@ -2,7 +2,7 @@
 name: melonbuild-figma-to-code
 description: Figma to code / design-to-code CLI toolchain and skill for AI coding agents. Compiles Figma designs into structured AST and raw assets for ultra-high-fidelity, production-ready frontend code—from single components to 100+ screen, multi-hundred-MB canvases. Use when implementing or updating components, pages, flows, or interactive apps from Figma. 面向 AI 编程工具的自研 Figma 转代码 CLI 工具链与 Skill：将设计稿编译为结构化 AST 与原始素材，从单个组件到上百屏、数百 MB 的大型画布均保持超高还原度，直接生成可上线的前端代码与可交互应用。
 metadata:
-  version: 0.3.38
+  version: 0.3.39
 ---
 
 # MelonBuild: Implement Figma Designs on Demand
@@ -38,6 +38,7 @@ melonbuild node-html "<Figma URL>" -q -o <filename>.html --image-dir ./images
 2. **Read Details (Two Strategies Based on `guide.txt` `Size:`)**
    - **Compact guide** (`Size: base …`): read `styles.txt`, `templates.txt`, and representative frame `.txt` files directly in parallel (1–2 turns) to leverage the deduplicated templates; use `MB diff` / `MB texts` only if a specific detail is missing.
    - **Large guide** (`Size: large …` — detail `.txt` files omitted; use the `AST:` path from `guide.txt`): run `node MB tokens <ast>`, then query distinct screens/drawers/modals in full with `node MB get <ast> <id> [--seen <earlierIds>]` (large outputs auto-spill to `slices/*.txt` and print paths — no need to redirect to a temp file). For screens sharing a common shell, read the primary screen first, then query sibling screens/drawers/modals in parallel with `--seen <primaryId>` so repeated shells collapse to `= path` without losing any new content. Do not ignore `tree`, or visual details and assets will be missed. Use `node MB diff <ast> <A> <B>` for quick state deltas, plus `node MB texts <ast> <id…> --new`, `node MB search <ast> <phrase>`, and `node MB images <ast>`. See [AST Structure](references/ast.md).
+   - If icon filenames are ambiguous or you need to verify icon colors/states, open the `assets-sheet.png` (and `assets-sheet.txt`) printed in `guide.txt`.
 
 3. **Implement State-Driven Code & Verify Once**
    - Read [Style Reference](references/fidelity.md) before writing CSS or components so layout, fills, strokes, shadows, and interactive-state rules are applied accurately.
